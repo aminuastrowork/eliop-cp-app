@@ -1,0 +1,144 @@
+export type ModuleId =
+  | 'dashboard'
+  | 'attendance'
+  | 'activity'
+  | 'one_on_ones'
+  | 'okr'
+  | 'board'
+  | 'workplan'
+  | 'projects'
+  | 'crm'
+  | 'social'
+  | 'participants'
+  | 'grants'
+  | 'finance'
+  | 'invoices'
+  | 'receipts'
+  | 'learning'
+  | 'hr'
+  | 'assets';
+
+export type NavSection = 'Core' | 'Execution' | 'Growth & Comms' | 'Operations';
+
+export interface NavItem {
+  id: ModuleId;
+  label: string;
+  section: NavSection;
+  iconName: string;
+}
+
+export interface UserProfile {
+  initials: string;
+  name: string;
+  email: string;
+  role: string;
+}
+
+export type AttendanceStatus = 'Present' | 'Late' | 'Absent' | 'Incomplete';
+
+export interface ShiftRecord {
+  id: string;
+  dateLabel: string;
+  status: AttendanceStatus;
+  clockIn: string;
+  clockOut?: string;
+  deduction?: number;
+  location: string;
+  distanceMeters?: number;
+}
+
+export interface GeoCheckResult {
+  status: 'within_range' | 'out_of_range' | 'permission_denied' | 'error';
+  distanceMeters?: number;
+  latitude?: number;
+  longitude?: number;
+  message: string;
+  estimatedLateDeduction: number;
+  isLate: boolean;
+}
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  priority: 'High' | 'Medium' | 'Low';
+  board: string;
+  dueLabel: string;
+  completed: boolean;
+  assignee: string;
+}
+
+export interface Employee {
+  id: string;
+  initials: string;
+  name: string;
+  position: string;
+  department: string;
+  email: string;
+  phone: string;
+  location: string;
+  joinDate: string;
+  monthlySalary: number;
+  deductions: number;
+  status: 'Active' | 'On Leave' | 'Remote';
+  attendanceMatrix: ('P' | 'L' | 'A' | 'I')[];
+  missingDocs: string[];
+}
+
+export interface OKRItem {
+  id: string;
+  objective: string;
+  owner: string;
+  quarter: string;
+  status: 'On Track' | 'Overdue' | 'At Risk';
+  progress: number;
+  keyResults: { title: string; progress: number }[];
+}
+
+export interface BoardSummary {
+  id: string;
+  title: string;
+  accentColor: string;
+  description: string;
+  columns: {
+    title: string;
+    items: { id: string; title: string; tag: string; assignee: string }[];
+  }[];
+}
+
+export interface WorkplanItem {
+  id: string;
+  program: string;
+  owner: string;
+  color: string;
+  startMonth: number; // 0 = Jan, 11 = Dec
+  endMonth: number;
+  status: 'In Progress' | 'Completed' | 'Planned';
+}
+
+export interface Participant {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  program: string;
+  status: 'Active' | 'Graduated' | 'Pending';
+}
+
+export interface CRMContact {
+  id: string;
+  name: string;
+  organization: string;
+  role: string;
+  email: string;
+  phone: string;
+  stage: 'Lead' | 'Qualified' | 'Proposal' | 'Negotiation' | 'Won';
+  valueNgn: number;
+}
+
+export interface SocialPost {
+  id: string;
+  day: number; // Day in Dec 2026
+  platform: 'LinkedIn' | 'X' | 'Instagram';
+  title: string;
+  status: 'Scheduled' | 'Published' | 'Draft';
+}
