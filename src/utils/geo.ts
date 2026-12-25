@@ -6,8 +6,16 @@ export const ENOVATE_HQ = {
   officeHoursLabel: '9:00 AM – 5:00 PM',
   lateHour: 9,
   lateMinute: 0,
+  closeHour: 17,
+  closeMinute: 0,
   lateDeductionNgn: 4000,
 } as const;
+
+export function getRemainingOfficeSeconds(now: Date = new Date()): number {
+  const end = new Date(now);
+  end.setHours(ENOVATE_HQ.closeHour, ENOVATE_HQ.closeMinute, 0, 0);
+  return Math.floor((end.getTime() - now.getTime()) / 1000);
+}
 
 export function calculateDistanceMeters(
   lat1: number,

@@ -23,6 +23,7 @@ import {
   formatDurationHMS,
   formatNaira,
   formatShortTime,
+  getRemainingOfficeSeconds,
   isAfterLateThreshold,
 } from '../../utils/geo';
 import { GeoFenceRing } from './GeoFenceRing';
@@ -60,6 +61,11 @@ export function HeroClockInCard({ showShiftHistoryLink = true }: HeroClockInCard
   const inRange = geoResult?.status === 'within_range';
   const displayDistance = geoResult?.distanceMeters ?? 47;
   const lateNow = isAfterLateThreshold(now);
+  const remainingSeconds = getRemainingOfficeSeconds(now);
+  const remainingLabel =
+    remainingSeconds >= 0
+      ? `Remaining today: ${formatDurationHMS(remainingSeconds)}`
+      : `Overtime: +${formatDurationHMS(Math.abs(remainingSeconds))}`;
 
   return (
     <View style={[styles.card, SHADOWS.elevated]}>
@@ -121,6 +127,11 @@ export function HeroClockInCard({ showShiftHistoryLink = true }: HeroClockInCard
                 {ENOVATE_HQ.officeHoursLabel}
               </Text>
             </View>
+            {isClockedIn && (
+              <Text style={[styles.remainingHint, TABULAR_NUMS]}>
+                {remainingLabel}
+              </Text>
+            )}
             {!isClockedIn && lateNow && (
               <Text style={[styles.lateHint, TABULAR_NUMS]}>
                 Est. late deduction: {formatNaira(ENOVATE_HQ.lateDeductionNgn)}
@@ -320,6 +331,13 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: '#fda4af',
     marginTop: 2,
+  },
+  remainingHint: {
+    fontFamily: FONTS.semibold,
+    fontWeight: '600',
+    fontSize: 12.5,
+    color: COLORS.emerald,
+    marginTop: 3,
   },
   actionWrap: {
     width: '100%',
