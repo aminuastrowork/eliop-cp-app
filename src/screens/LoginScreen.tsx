@@ -114,6 +114,12 @@ export function LoginScreen() {
                   : "Don't have an account? Sign up"}
               </Text>
             </Pressable>
+
+            {!isSignUp && (
+              <Text style={styles.roleHint}>
+                Access level is determined by account: Staff (aminu@enovatelab.org) or Admin (ahmed@enovatelab.org).
+              </Text>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -206,5 +212,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: 13.5,
     color: COLORS.navy,
+  },
+  roleHint: {
+    fontFamily: FONTS.regular,
+    fontSize: 11.5,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    marginTop: 10,
+    lineHeight: 16,
   },
 });

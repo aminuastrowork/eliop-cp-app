@@ -26,6 +26,7 @@ import {
   formatShortTime,
   isAfterLateThreshold,
 } from '../utils/geo';
+import { resolveAdminAccess } from '../utils/auth';
 
 const STORAGE_KEYS = {
   AUTH: '@eliop/auth',
@@ -251,16 +252,24 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       const clean = email.trim().toLowerCase();
       const matched = EMPLOYEES.find((e) => e.email.toLowerCase() === clean);
       if (matched) {
+        const isAdminAccount = resolveAdminAccess({
+          email: matched.email,
+          department: matched.department,
+          position: matched.position,
+        });
         setUser((prev) => ({
           ...prev,
           initials: matched.initials,
           name: matched.name,
           email: matched.email,
           role: matched.position,
-          isAdmin: Boolean(matched.isAdmin),
+          isAdmin: isAdminAccount,
         }));
+        await AsyncStorage.setItem(STORAGE_KEYS.IS_ADMIN, String(isAdminAccount));
       } else {
-        setUser((prev) => ({ ...prev, email: email.trim() }));
+        const isAdminEmail = resolveAdminAccess({ email: email.trim() });
+        setUser((prev) => ({ ...prev, email: email.trim(), isAdmin: isAdminEmail }));
+        await AsyncStorage.setItem(STORAGE_KEYS.IS_ADMIN, String(isAdminEmail));
       }
     }
     setIsAuthenticated(true);

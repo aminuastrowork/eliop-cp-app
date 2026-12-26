@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, KeyRound, Shield, Trash2 } from 'lucide-react-native';
+import { Camera, KeyRound, Trash2 } from 'lucide-react-native';
 import { useEliop } from '../../context/EliopContext';
 import { COLORS, FONTS, RADII } from '../../theme/tokens';
 import { StatusPill } from '../common/StatusPill';
@@ -14,7 +14,6 @@ export function ProfileModal() {
     user,
     updateAvatarUri,
     changePassword,
-    switchDemoRole,
   } = useEliop();
 
   const [currentPw, setCurrentPw] = useState('');
@@ -113,32 +112,6 @@ export function ProfileModal() {
             <Text style={styles.removeBtnText}>Remove</Text>
           </Pressable>
         )}
-      </View>
-
-      {/* Role Switcher (Demo / Preview) */}
-      <View style={styles.sectionBox}>
-        <View style={styles.sectionTitleRow}>
-          <Shield size={15} color={COLORS.navy} />
-          <Text style={styles.sectionTitle}>Access Role</Text>
-        </View>
-        <View style={styles.roleSwitchRow}>
-          <Pressable
-            onPress={() => switchDemoRole(false)}
-            style={[styles.rolePill, !user.isAdmin && styles.rolePillActive]}
-          >
-            <Text style={[styles.rolePillText, !user.isAdmin && { color: COLORS.textInverse }]}>
-              Staff View
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => switchDemoRole(true)}
-            style={[styles.rolePill, user.isAdmin && styles.rolePillActive]}
-          >
-            <Text style={[styles.rolePillText, user.isAdmin && { color: COLORS.textInverse }]}>
-              Admin View
-            </Text>
-          </Pressable>
-        </View>
       </View>
 
       {/* Change Password */}
