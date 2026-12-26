@@ -13,7 +13,7 @@ export function DeviceResetModal() {
 
   const handleSubmit = async () => {
     if (newDevice.trim()) {
-      await updateDeviceName(newDevice.trim());
+      await updateDeviceName(newDevice.trim(), reason);
     }
     setSubmitted(true);
     setTimeout(() => {

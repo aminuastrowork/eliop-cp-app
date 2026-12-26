@@ -18,6 +18,7 @@ export function GlobalSearchModal() {
     confirmClockIn,
     clockOut,
     tasks,
+    user,
   } = useEliop();
   const [query, setQuery] = useState('');
 
@@ -31,10 +32,11 @@ export function GlobalSearchModal() {
 
   const matchedModules = useMemo(
     () =>
-      NAV_ITEMS.filter((item) =>
-        !q ? item.section === 'Core' : item.label.toLowerCase().includes(q)
-      ).slice(0, 6),
-    [q]
+      NAV_ITEMS.filter((item) => {
+        if (item.id === 'admin' && !user.isAdmin) return false;
+        return !q ? item.section === 'Core' : item.label.toLowerCase().includes(q);
+      }).slice(0, 6),
+    [q, user.isAdmin]
   );
 
   const matchedEmployees = useMemo(

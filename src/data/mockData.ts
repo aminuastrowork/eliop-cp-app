@@ -43,6 +43,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'learning', label: 'Learning', section: 'Operations', iconName: 'BookOpen' },
   { id: 'hr', label: 'HR', section: 'Operations', iconName: 'UserCheck' },
   { id: 'assets', label: 'Assets', section: 'Operations', iconName: 'Laptop' },
+  { id: 'admin', label: 'Admin', section: 'Operations', iconName: 'Shield' },
 ];
 
 export const INITIAL_SHIFTS: ShiftRecord[] = [
@@ -146,6 +147,7 @@ export const EMPLOYEES: Employee[] = [
     monthlySalary: 650000,
     deductions: 0,
     status: 'Active',
+    isAdmin: true,
     attendanceMatrix: ['P', 'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P'],
     missingDocs: [],
   },

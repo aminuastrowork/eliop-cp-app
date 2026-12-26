@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Receipt,
   Share2,
+  Shield,
   Target,
   UserCheck,
   Users,
@@ -65,6 +66,8 @@ export function ModuleIcon({ name, size = 18, color = '#64748b' }: ModuleIconPro
       return <UserCheck {...props} />;
     case 'Laptop':
       return <Laptop {...props} />;
+    case 'Shield':
+      return <Shield {...props} />;
     default:
       return <LayoutDashboard {...props} />;
   }

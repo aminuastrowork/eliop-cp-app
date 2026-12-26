@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -54,6 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     signOut,
     setLogTaskOpen,
     setSearchOpen,
+    setProfileOpen,
   } = useEliop();
 
   // Cmd+K / Ctrl+K shortcut on Web
@@ -69,8 +71,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [setSearchOpen]);
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === activeModule);
-  const remainingModules = NAV_ITEMS.filter(
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => item.id !== 'admin' || user.isAdmin
+  );
+  const activeNav = visibleNavItems.find((n) => n.id === activeModule);
+  const remainingModules = visibleNavItems.filter(
     (item) => !['dashboard', 'attendance', 'board', 'okr'].includes(item.id)
   );
 
@@ -102,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           contentContainerStyle={styles.sidebarScrollContent}
         >
           {SECTIONS.map((section) => {
-            const items = NAV_ITEMS.filter((i) => i.section === section);
+            const items = visibleNavItems.filter((i) => i.section === section);
             return (
               <View key={section} style={styles.sectionBlock}>
                 {!sidebarCollapsed && (
@@ -146,15 +151,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </ScrollView>
 
         <View style={styles.sidebarFooter}>
-          <View
-            style={[
+          <Pressable
+            onPress={() => setProfileOpen(true)}
+            style={({ pressed }) => [
               styles.userRow,
               sidebarCollapsed && { justifyContent: 'center' },
+              pressed && { opacity: 0.85 },
             ]}
           >
-            <View style={styles.userAvatar}>
-              <Text style={styles.userAvatarText}>{user.initials}</Text>
-            </View>
+            {user.avatarUri ? (
+              <Image source={{ uri: user.avatarUri }} style={styles.userAvatarImg} />
+            ) : (
+              <View style={styles.userAvatar}>
+                <Text style={styles.userAvatarText}>{user.initials}</Text>
+              </View>
+            )}
             {!sidebarCollapsed && (
               <View style={styles.userMeta}>
                 <Text numberOfLines={1} style={styles.userName}>
@@ -165,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Text>
               </View>
             )}
-          </View>
+          </Pressable>
           <Pressable
             onPress={signOut}
             style={({ pressed }) => [
@@ -315,12 +326,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <View style={[styles.sheetCard, SHADOWS.elevated]}>
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
-              <View>
+              <Pressable
+                onPress={() => {
+                  setMoreOpen(false);
+                  setProfileOpen(true);
+                }}
+              >
                 <Text style={styles.sheetTitle}>All Modules</Text>
                 <Text style={styles.sheetSubtitle}>
-                  {user.name} · {user.email}
+                  {user.name} · Tap to open My Profile
                 </Text>
-              </View>
+              </Pressable>
               <Pressable onPress={() => setMoreOpen(false)} style={styles.iconBtn}>
                 <X size={20} color={COLORS.textSecondary} />
               </Pressable>
@@ -486,6 +502,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.emerald,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  userAvatarImg: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: COLORS.emerald,
   },
   userAvatarText: {
     fontFamily: FONTS.bold,

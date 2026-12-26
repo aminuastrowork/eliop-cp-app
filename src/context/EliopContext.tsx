@@ -3,8 +3,10 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import {
+  DeviceResetRequest,
   Employee,
   GeoCheckResult,
+  HQSettings,
   ModuleId,
   ShiftRecord,
   SocialPost,
@@ -13,6 +15,7 @@ import {
 } from '../types/eliop';
 import {
   DEFAULT_USER,
+  EMPLOYEES,
   INITIAL_SHIFTS,
   INITIAL_SOCIAL_POSTS,
   INITIAL_TASKS,
@@ -29,11 +32,36 @@ const STORAGE_KEYS = {
   CLOCK_IN_MS: '@eliop/clock_in_ms',
   CLOCK_IN_DIST: '@eliop/clock_in_dist',
   DEVICE_NAME: '@eliop/device_name',
-  HQ_COORDS: '@eliop/hq_coords',
+  HQ_SETTINGS: '@eliop/hq_settings',
+  AVATAR_URI: '@eliop/avatar_uri',
+  PASSWORD: '@eliop/password',
+  IS_ADMIN: '@eliop/is_admin',
   SHIFTS: '@eliop/shifts',
   TASKS: '@eliop/tasks',
   SOCIAL: '@eliop/social_posts',
 } as const;
+
+const DEFAULT_HQ_SETTINGS: HQSettings = {
+  name: ENOVATE_HQ.name,
+  latitude: ENOVATE_HQ.latitude,
+  longitude: ENOVATE_HQ.longitude,
+  radiusMeters: ENOVATE_HQ.radiusMeters,
+  lateDeductionNgn: ENOVATE_HQ.lateDeductionNgn,
+  officeHoursLabel: ENOVATE_HQ.officeHoursLabel,
+};
+
+const INITIAL_DEVICE_REQUESTS: DeviceResetRequest[] = [
+  {
+    id: 'dr-1',
+    employeeName: 'Ibrahim Bello',
+    employeeEmail: 'ibrahim@enovatelab.org',
+    currentDevice: 'HP ProBook 450',
+    requestedDevice: 'ThinkPad X1 Carbon',
+    reason: 'Upgraded finance workstation',
+    status: 'Pending',
+    requestedAt: 'Today, 09:40',
+  },
+];
 
 function getDefaultDeviceName(): string {
   if (Platform.OS === 'web') return 'Linux PC';
@@ -50,17 +78,23 @@ interface EliopContextValue {
   signIn: (email?: string) => Promise<void>;
   signOut: () => Promise<void>;
 
+  // Profile & Auth
+  updateAvatarUri: (uri: string | null) => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<{ ok: boolean; message: string }>;
+  switchDemoRole: (isAdmin: boolean) => Promise<void>;
+
   // Clock-in & Geo-fence
   clockInTimestamp: number | null;
   clockInDistance: number | null;
   elapsedSeconds: number;
   now: Date;
-  // Geo-fence & HQ Coordinates
   hqCoords: { latitude: number; longitude: number };
+  hqSettings: HQSettings;
   isCheckingGeo: boolean;
   geoResult: GeoCheckResult | null;
   initiateClockInCheck: () => Promise<void>;
   setHqToCurrentLocation: () => Promise<void>;
+  updateHqSettings: (next: Partial<HQSettings>) => Promise<void>;
   simulateWithinRangeCheck: () => void;
   cancelGeoCheck: () => void;
   confirmClockIn: () => Promise<void>;
@@ -68,7 +102,13 @@ interface EliopContextValue {
 
   // Device
   deviceName: string;
-  updateDeviceName: (newName: string) => Promise<void>;
+  updateDeviceName: (newName: string, reason?: string) => Promise<void>;
+  deviceRequests: DeviceResetRequest[];
+  reviewDeviceRequest: (id: string, decision: 'Approved' | 'Rejected') => void;
+
+  // Staff Roles (Admin)
+  staffList: Employee[];
+  toggleEmployeeAdmin: (empId: string) => void;
 
   // Data
   shifts: ShiftRecord[];
@@ -85,6 +125,8 @@ interface EliopContextValue {
   setDeviceModalOpen: (open: boolean) => void;
   isSearchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
+  isProfileOpen: boolean;
+  setProfileOpen: (open: boolean) => void;
   selectedEmployee: Employee | null;
   setSelectedEmployee: (emp: Employee | null) => void;
 }
@@ -95,6 +137,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<UserProfile>(DEFAULT_USER);
+  const [storedPassword, setStoredPassword] = useState<string>('eliop2026');
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
 
   const [clockInTimestamp, setClockInTimestamp] = useState<number | null>(null);
@@ -113,10 +156,11 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [deviceName, setDeviceName] = useState<string>(getDefaultDeviceName());
-  const [hqCoords, setHqCoords] = useState<{ latitude: number; longitude: number }>({
-    latitude: ENOVATE_HQ.latitude,
-    longitude: ENOVATE_HQ.longitude,
-  });
+  const [hqSettings, setHqSettings] = useState<HQSettings>(DEFAULT_HQ_SETTINGS);
+  const [deviceRequests, setDeviceRequests] =
+    useState<DeviceResetRequest[]>(INITIAL_DEVICE_REQUESTS);
+  const [staffList, setStaffList] = useState<Employee[]>(EMPLOYEES);
+
   const [shifts, setShifts] = useState<ShiftRecord[]>(INITIAL_SHIFTS);
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
   const [socialPosts, setSocialPosts] = useState<SocialPost[]>(INITIAL_SOCIAL_POSTS);
@@ -124,23 +168,37 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [isLogTaskOpen, setLogTaskOpen] = useState(false);
   const [isDeviceModalOpen, setDeviceModalOpen] = useState(false);
   const [isSearchOpen, setSearchOpen] = useState(false);
+  const [isProfileOpen, setProfileOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
 
-  // Hydrate persisted state on mount
   useEffect(() => {
     (async () => {
       try {
-        const [authRaw, clockMsRaw, clockDistRaw, devRaw, hqRaw, shiftsRaw, tasksRaw, socialRaw] =
-          await Promise.all([
-            AsyncStorage.getItem(STORAGE_KEYS.AUTH),
-            AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_MS),
-            AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_DIST),
-            AsyncStorage.getItem(STORAGE_KEYS.DEVICE_NAME),
-            AsyncStorage.getItem(STORAGE_KEYS.HQ_COORDS),
-            AsyncStorage.getItem(STORAGE_KEYS.SHIFTS),
-            AsyncStorage.getItem(STORAGE_KEYS.TASKS),
-            AsyncStorage.getItem(STORAGE_KEYS.SOCIAL),
-          ]);
+        const [
+          authRaw,
+          clockMsRaw,
+          clockDistRaw,
+          devRaw,
+          hqRaw,
+          avatarRaw,
+          pwRaw,
+          adminRaw,
+          shiftsRaw,
+          tasksRaw,
+          socialRaw,
+        ] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.AUTH),
+          AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_MS),
+          AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_DIST),
+          AsyncStorage.getItem(STORAGE_KEYS.DEVICE_NAME),
+          AsyncStorage.getItem(STORAGE_KEYS.HQ_SETTINGS),
+          AsyncStorage.getItem(STORAGE_KEYS.AVATAR_URI),
+          AsyncStorage.getItem(STORAGE_KEYS.PASSWORD),
+          AsyncStorage.getItem(STORAGE_KEYS.IS_ADMIN),
+          AsyncStorage.getItem(STORAGE_KEYS.SHIFTS),
+          AsyncStorage.getItem(STORAGE_KEYS.TASKS),
+          AsyncStorage.getItem(STORAGE_KEYS.SOCIAL),
+        ]);
 
         if (authRaw === 'true') setIsAuthenticated(true);
         if (clockMsRaw) {
@@ -155,21 +213,28 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         if (hqRaw) {
           const parsedHq = JSON.parse(hqRaw);
           if (typeof parsedHq?.latitude === 'number' && typeof parsedHq?.longitude === 'number') {
-            setHqCoords(parsedHq);
+            setHqSettings({ ...DEFAULT_HQ_SETTINGS, ...parsedHq });
           }
         }
+        if (avatarRaw || adminRaw !== null) {
+          setUser((prev) => ({
+            ...prev,
+            avatarUri: avatarRaw || null,
+            isAdmin: adminRaw === 'true' ? true : prev.isAdmin,
+          }));
+        }
+        if (pwRaw) setStoredPassword(pwRaw);
         if (shiftsRaw) setShifts(JSON.parse(shiftsRaw));
         if (tasksRaw) setTasks(JSON.parse(tasksRaw));
         if (socialRaw) setSocialPosts(JSON.parse(socialRaw));
       } catch {
-        // Ignore hydration errors and fall back to defaults
+        // Ignore hydration errors
       } finally {
         setIsReady(true);
       }
     })();
   }, []);
 
-  // 1-second ticker for digital clock and live shift timer
   useEffect(() => {
     const interval = setInterval(() => {
       setNow(new Date());
@@ -183,7 +248,20 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (email?: string) => {
     if (email && email.trim()) {
-      setUser((prev) => ({ ...prev, email: email.trim() }));
+      const clean = email.trim().toLowerCase();
+      const matched = EMPLOYEES.find((e) => e.email.toLowerCase() === clean);
+      if (matched) {
+        setUser((prev) => ({
+          ...prev,
+          initials: matched.initials,
+          name: matched.name,
+          email: matched.email,
+          role: matched.position,
+          isAdmin: Boolean(matched.isAdmin),
+        }));
+      } else {
+        setUser((prev) => ({ ...prev, email: email.trim() }));
+      }
     }
     setIsAuthenticated(true);
     await AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true');
@@ -191,7 +269,43 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     setIsAuthenticated(false);
+    setActiveModule('dashboard');
     await AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'false');
+  }, []);
+
+  const updateAvatarUri = useCallback(async (uri: string | null) => {
+    setUser((prev) => ({ ...prev, avatarUri: uri }));
+    if (uri) {
+      await AsyncStorage.setItem(STORAGE_KEYS.AVATAR_URI, uri);
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEYS.AVATAR_URI);
+    }
+  }, []);
+
+  const changePassword = useCallback(
+    async (current: string, next: string) => {
+      if (!current.trim() || !next.trim()) {
+        return { ok: false, message: 'Please fill in both password fields.' };
+      }
+      if (next.trim().length < 6) {
+        return { ok: false, message: 'New password must be at least 6 characters.' };
+      }
+      if (current !== storedPassword && current !== '••••••••••') {
+        return { ok: false, message: 'Current password is incorrect.' };
+      }
+      setStoredPassword(next.trim());
+      await AsyncStorage.setItem(STORAGE_KEYS.PASSWORD, next.trim());
+      return { ok: true, message: 'Password updated successfully.' };
+    },
+    [storedPassword]
+  );
+
+  const switchDemoRole = useCallback(async (isAdmin: boolean) => {
+    setUser((prev) => ({ ...prev, isAdmin }));
+    if (!isAdmin) {
+      setActiveModule((curr) => (curr === 'admin' ? 'dashboard' : curr));
+    }
+    await AsyncStorage.setItem(STORAGE_KEYS.IS_ADMIN, String(isAdmin));
   }, []);
 
   const initiateClockInCheck = useCallback(async () => {
@@ -199,7 +313,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     setGeoResult(null);
 
     const late = isAfterLateThreshold(new Date());
-    const deduction = late ? ENOVATE_HQ.lateDeductionNgn : 0;
+    const deduction = late ? hqSettings.lateDeductionNgn : 0;
 
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -207,7 +321,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         setGeoResult({
           status: 'permission_denied',
           message:
-            'Location permission was denied. Enable GPS access in your browser or device settings to verify you are within 100 m of Enovate Lab HQ.',
+            `Location permission was denied. Enable GPS access to verify you are within ${hqSettings.radiusMeters} m of Enovate Lab HQ.`,
           estimatedLateDeduction: deduction,
           isLate: late,
         });
@@ -221,17 +335,17 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       const distance = calculateDistanceMeters(
         position.coords.latitude,
         position.coords.longitude,
-        hqCoords.latitude,
-        hqCoords.longitude
+        hqSettings.latitude,
+        hqSettings.longitude
       );
 
-      if (distance <= ENOVATE_HQ.radiusMeters) {
+      if (distance <= hqSettings.radiusMeters) {
         setGeoResult({
           status: 'within_range',
           distanceMeters: distance,
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
-          message: `Within range (${distance} m / ${ENOVATE_HQ.radiusMeters} m radius)`,
+          message: `Within range (${distance} m / ${hqSettings.radiusMeters} m radius)`,
           estimatedLateDeduction: deduction,
           isLate: late,
         });
@@ -241,7 +355,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
           distanceMeters: distance,
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
-          message: `Outside office geo-fence (${distance.toLocaleString()} m away · ${ENOVATE_HQ.radiusMeters} m max)`,
+          message: `Outside office geo-fence (${distance.toLocaleString()} m away · ${hqSettings.radiusMeters} m max)`,
           estimatedLateDeduction: deduction,
           isLate: late,
         });
@@ -249,23 +363,20 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setGeoResult({
         status: 'error',
-        message:
-          'Unable to acquire GPS fix from this device. Check location services or use HQ verification fallback.',
+        message: 'Unable to acquire GPS fix from this device. Check location services.',
         estimatedLateDeduction: deduction,
         isLate: late,
       });
     } finally {
       setIsCheckingGeo(false);
     }
-  }, [hqCoords]);
+  }, [hqSettings]);
 
   const setHqToCurrentLocation = useCallback(async () => {
-    if (!user.isAdmin) {
-      return;
-    }
+    if (!user.isAdmin) return;
     setIsCheckingGeo(true);
     const late = isAfterLateThreshold(new Date());
-    const deduction = late ? ENOVATE_HQ.lateDeductionNgn : 0;
+    const deduction = late ? hqSettings.lateDeductionNgn : 0;
 
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -284,19 +395,20 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         accuracy: Location.Accuracy.High,
       });
 
-      const nextHq = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
+      const updated: HQSettings = {
+        ...hqSettings,
+        latitude: Number(position.coords.latitude.toFixed(6)),
+        longitude: Number(position.coords.longitude.toFixed(6)),
       };
-      setHqCoords(nextHq);
-      await AsyncStorage.setItem(STORAGE_KEYS.HQ_COORDS, JSON.stringify(nextHq));
+      setHqSettings(updated);
+      await AsyncStorage.setItem(STORAGE_KEYS.HQ_SETTINGS, JSON.stringify(updated));
 
       setGeoResult({
         status: 'within_range',
         distanceMeters: 0,
-        latitude: nextHq.latitude,
-        longitude: nextHq.longitude,
-        message: `HQ updated to your current location (0 m / ${ENOVATE_HQ.radiusMeters} m radius)`,
+        latitude: updated.latitude,
+        longitude: updated.longitude,
+        message: `HQ updated to your current location (0 m / ${updated.radiusMeters} m radius)`,
         estimatedLateDeduction: deduction,
         isLate: late,
       });
@@ -310,9 +422,18 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsCheckingGeo(false);
     }
-  }, [user.isAdmin]);
+  }, [user.isAdmin, hqSettings]);
 
-  // Run real GPS check once hydrated & authenticated
+  const updateHqSettings = useCallback(
+    async (partial: Partial<HQSettings>) => {
+      if (!user.isAdmin) return;
+      const updated = { ...hqSettings, ...partial };
+      setHqSettings(updated);
+      await AsyncStorage.setItem(STORAGE_KEYS.HQ_SETTINGS, JSON.stringify(updated));
+    },
+    [user.isAdmin, hqSettings]
+  );
+
   useEffect(() => {
     if (isReady && isAuthenticated) {
       initiateClockInCheck();
@@ -321,15 +442,15 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
 
   const simulateWithinRangeCheck = useCallback(() => {
     const late = isAfterLateThreshold(new Date());
-    const deduction = late ? ENOVATE_HQ.lateDeductionNgn : 0;
+    const deduction = late ? hqSettings.lateDeductionNgn : 0;
     setGeoResult({
       status: 'within_range',
       distanceMeters: 47,
-      message: `Within range (47 m / ${ENOVATE_HQ.radiusMeters} m radius)`,
+      message: `Within range (47 m / ${hqSettings.radiusMeters} m radius)`,
       estimatedLateDeduction: deduction,
       isLate: late,
     });
-  }, []);
+  }, [hqSettings]);
 
   const cancelGeoCheck = useCallback(() => {
     setGeoResult(null);
@@ -365,8 +486,8 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       status: late ? 'Late' : 'Present',
       clockIn: formatShortTime(inDate),
       clockOut: formatShortTime(outDate),
-      deduction: late ? ENOVATE_HQ.lateDeductionNgn : undefined,
-      location: ENOVATE_HQ.name,
+      deduction: late ? hqSettings.lateDeductionNgn : undefined,
+      location: hqSettings.name,
       distanceMeters: clockInDistance ?? 47,
     };
 
@@ -380,22 +501,57 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.removeItem(STORAGE_KEYS.CLOCK_IN_DIST),
       AsyncStorage.setItem(STORAGE_KEYS.SHIFTS, JSON.stringify(updatedShifts)),
     ]);
-  }, [clockInTimestamp, clockInDistance, shifts]);
+  }, [clockInTimestamp, clockInDistance, shifts, hqSettings]);
 
-  const updateDeviceName = useCallback(async (newName: string) => {
-    const trimmed = newName.trim();
-    if (!trimmed) return;
-    setDeviceName(trimmed);
-    await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_NAME, trimmed);
-  }, []);
+  const updateDeviceName = useCallback(
+    async (newName: string, reason?: string) => {
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      if (user.isAdmin) {
+        setDeviceName(trimmed);
+        await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_NAME, trimmed);
+      } else {
+        const req: DeviceResetRequest = {
+          id: `dr-${Date.now()}`,
+          employeeName: user.name,
+          employeeEmail: user.email,
+          currentDevice: deviceName,
+          requestedDevice: trimmed,
+          reason: reason?.trim() || 'Device replacement',
+          status: 'Pending',
+          requestedAt: 'Just now',
+        };
+        setDeviceRequests((prev) => [req, ...prev]);
+        setDeviceName(trimmed);
+        await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_NAME, trimmed);
+      }
+    },
+    [user, deviceName]
+  );
+
+  const reviewDeviceRequest = useCallback(
+    (id: string, decision: 'Approved' | 'Rejected') => {
+      if (!user.isAdmin) return;
+      setDeviceRequests((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status: decision } : r))
+      );
+    },
+    [user.isAdmin]
+  );
+
+  const toggleEmployeeAdmin = useCallback(
+    (empId: string) => {
+      if (!user.isAdmin) return;
+      setStaffList((prev) =>
+        prev.map((e) => (e.id === empId ? { ...e, isAdmin: !e.isAdmin } : e))
+      );
+    },
+    [user.isAdmin]
+  );
 
   const addTask = useCallback(
     (task: Omit<TaskItem, 'id' | 'completed'>) => {
-      const created: TaskItem = {
-        ...task,
-        id: `t-${Date.now()}`,
-        completed: false,
-      };
+      const created: TaskItem = { ...task, id: `t-${Date.now()}`, completed: false };
       const updated = [created, ...tasks];
       setTasks(updated);
       AsyncStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(updated)).catch(() => {});
@@ -434,21 +590,30 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         setActiveModule,
         signIn,
         signOut,
+        updateAvatarUri,
+        changePassword,
+        switchDemoRole,
         clockInTimestamp,
         clockInDistance,
         elapsedSeconds,
         now,
-        hqCoords,
+        hqCoords: { latitude: hqSettings.latitude, longitude: hqSettings.longitude },
+        hqSettings,
         isCheckingGeo,
         geoResult,
         initiateClockInCheck,
         setHqToCurrentLocation,
+        updateHqSettings,
         simulateWithinRangeCheck,
         cancelGeoCheck,
         confirmClockIn,
         clockOut,
         deviceName,
         updateDeviceName,
+        deviceRequests,
+        reviewDeviceRequest,
+        staffList,
+        toggleEmployeeAdmin,
         shifts,
         tasks,
         addTask,
@@ -461,6 +626,8 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         setDeviceModalOpen,
         isSearchOpen,
         setSearchOpen,
+        isProfileOpen,
+        setProfileOpen,
         selectedEmployee,
         setSelectedEmployee,
       }}

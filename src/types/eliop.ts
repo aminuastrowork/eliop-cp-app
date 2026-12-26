@@ -16,7 +16,8 @@ export type ModuleId =
   | 'receipts'
   | 'learning'
   | 'hr'
-  | 'assets';
+  | 'assets'
+  | 'admin';
 
 export type NavSection = 'Core' | 'Execution' | 'Growth & Comms' | 'Operations';
 
@@ -33,6 +34,27 @@ export interface UserProfile {
   email: string;
   role: string;
   isAdmin: boolean;
+  avatarUri?: string | null;
+}
+
+export interface HQSettings {
+  name: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  lateDeductionNgn: number;
+  officeHoursLabel: string;
+}
+
+export interface DeviceResetRequest {
+  id: string;
+  employeeName: string;
+  employeeEmail: string;
+  currentDevice: string;
+  requestedDevice: string;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  requestedAt: string;
 }
 
 export type AttendanceStatus = 'Present' | 'Late' | 'Absent' | 'Incomplete';
@@ -81,6 +103,7 @@ export interface Employee {
   monthlySalary: number;
   deductions: number;
   status: 'Active' | 'On Leave' | 'Remote';
+  isAdmin?: boolean;
   attendanceMatrix: ('P' | 'L' | 'A' | 'I')[];
   missingDocs: string[];
 }

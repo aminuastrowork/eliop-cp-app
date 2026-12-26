@@ -16,6 +16,8 @@ import { LogTaskModal } from './src/components/modals/LogTaskModal';
 import { DeviceResetModal } from './src/components/modals/DeviceResetModal';
 import { EmployeeDetailModal } from './src/components/modals/EmployeeDetailModal';
 import { GlobalSearchModal } from './src/components/modals/GlobalSearchModal';
+import { ProfileModal } from './src/components/modals/ProfileModal';
+import { AdminScreen } from './src/screens/AdminScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { AttendanceScreen } from './src/screens/AttendanceScreen';
@@ -63,6 +65,8 @@ function EliopRouter() {
         return <WorkplanScreen />;
       case 'social':
         return <SocialScreen />;
+      case 'admin':
+        return <AdminScreen />;
       default:
         return <EmptyModuleScreen moduleId={activeModule} />;
     }
@@ -75,6 +79,7 @@ function EliopRouter() {
       <DeviceResetModal />
       <EmployeeDetailModal />
       <GlobalSearchModal />
+      <ProfileModal />
     </AppShell>
   );
 }
