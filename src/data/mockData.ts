@@ -17,6 +17,7 @@ export const DEFAULT_USER: UserProfile = {
   name: 'Aminu Muhammad',
   email: 'aminu@enovatelab.org',
   role: 'Software Developer',
+  isAdmin: false,
 };
 
 export const NAV_ITEMS: NavItem[] = [

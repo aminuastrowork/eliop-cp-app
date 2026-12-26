@@ -38,6 +38,7 @@ export function HeroClockInCard({ showShiftHistoryLink = true }: HeroClockInCard
   const isWide = width >= BREAKPOINTS.tablet;
 
   const {
+    user,
     clockInTimestamp,
     elapsedSeconds,
     now,
@@ -45,7 +46,6 @@ export function HeroClockInCard({ showShiftHistoryLink = true }: HeroClockInCard
     geoResult,
     initiateClockInCheck,
     setHqToCurrentLocation,
-    simulateWithinRangeCheck,
     confirmClockIn,
     clockOut,
     deviceName,
@@ -176,19 +176,15 @@ export function HeroClockInCard({ showShiftHistoryLink = true }: HeroClockInCard
                     {isCheckingGeo ? 'Checking...' : 'Retry GPS'}
                   </Text>
                 </Pressable>
-                <Pressable
-                  onPress={setHqToCurrentLocation}
-                  disabled={isCheckingGeo}
-                  style={styles.demoBtn}
-                >
-                  <Text style={styles.demoText}>Set HQ Here</Text>
-                </Pressable>
-                <Pressable
-                  onPress={simulateWithinRangeCheck}
-                  style={styles.retryBtn}
-                >
-                  <Text style={styles.retryText}>Demo (47m)</Text>
-                </Pressable>
+                {user.isAdmin && (
+                  <Pressable
+                    onPress={setHqToCurrentLocation}
+                    disabled={isCheckingGeo}
+                    style={styles.demoBtn}
+                  >
+                    <Text style={styles.demoText}>Set HQ Here</Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           )}
@@ -219,15 +215,17 @@ export function HeroClockInCard({ showShiftHistoryLink = true }: HeroClockInCard
                   {isCheckingGeo ? 'Checking GPS...' : 'Refresh GPS'}
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={setHqToCurrentLocation}
-                style={styles.refreshGpsLink}
-              >
-                <MapPin size={12} color={COLORS.emerald} />
-                <Text style={[styles.refreshGpsText, { color: COLORS.emerald }]}>
-                  Set HQ Here
-                </Text>
-              </Pressable>
+              {user.isAdmin && (
+                <Pressable
+                  onPress={setHqToCurrentLocation}
+                  style={styles.refreshGpsLink}
+                >
+                  <MapPin size={12} color={COLORS.emerald} />
+                  <Text style={[styles.refreshGpsText, { color: COLORS.emerald }]}>
+                    Set HQ Here
+                  </Text>
+                </Pressable>
+              )}
             </>
           )}
         </View>

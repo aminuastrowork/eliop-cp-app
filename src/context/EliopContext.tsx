@@ -260,6 +260,9 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   }, [hqCoords]);
 
   const setHqToCurrentLocation = useCallback(async () => {
+    if (!user.isAdmin) {
+      return;
+    }
     setIsCheckingGeo(true);
     const late = isAfterLateThreshold(new Date());
     const deduction = late ? ENOVATE_HQ.lateDeductionNgn : 0;
@@ -307,7 +310,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsCheckingGeo(false);
     }
-  }, []);
+  }, [user.isAdmin]);
 
   // Run real GPS check once hydrated & authenticated
   useEffect(() => {

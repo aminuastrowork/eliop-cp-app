@@ -32,6 +32,7 @@ export interface UserProfile {
   name: string;
   email: string;
   role: string;
+  isAdmin: boolean;
 }
 
 export type AttendanceStatus = 'Present' | 'Late' | 'Absent' | 'Incomplete';
