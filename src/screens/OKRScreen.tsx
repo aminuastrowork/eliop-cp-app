@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   container: {
     padding: 20,
-    paddingBottom: 36,
+    paddingBottom: 96,
     maxWidth: 1120,
     width: '100%',
     alignSelf: 'center',

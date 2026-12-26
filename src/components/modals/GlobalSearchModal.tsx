@@ -69,10 +69,15 @@ export function GlobalSearchModal() {
     [q]
   );
 
+  const handleClose = () => {
+    setQuery('');
+    setSearchOpen(false);
+  };
+
   return (
     <ResponsiveModal
       visible={isSearchOpen}
-      onClose={() => setSearchOpen(false)}
+      onClose={handleClose}
       title="Command Palette"
       subtitle="Jump to any module, search staff, or trigger quick actions."
       maxWidth={560}
@@ -95,7 +100,7 @@ export function GlobalSearchModal() {
           {showClockAction && (
             <Pressable
               onPress={async () => {
-                setSearchOpen(false);
+                handleClose();
                 if (isClockedIn) {
                   await clockOut();
                 } else {
@@ -118,7 +123,7 @@ export function GlobalSearchModal() {
           {showLogTaskAction && (
             <Pressable
               onPress={() => {
-                setSearchOpen(false);
+                handleClose();
                 setLogTaskOpen(true);
               }}
               style={({ pressed }) => [styles.resultRow, pressed && styles.resultPressed]}
@@ -139,7 +144,7 @@ export function GlobalSearchModal() {
               key={item.id}
               onPress={() => {
                 setActiveModule(item.id);
-                setSearchOpen(false);
+                handleClose();
               }}
               style={({ pressed }) => [styles.resultRow, pressed && styles.resultPressed]}
             >
@@ -158,7 +163,7 @@ export function GlobalSearchModal() {
             <Pressable
               key={emp.id}
               onPress={() => {
-                setSearchOpen(false);
+                handleClose();
                 setSelectedEmployee(emp);
               }}
               style={({ pressed }) => [styles.resultRow, pressed && styles.resultPressed]}
