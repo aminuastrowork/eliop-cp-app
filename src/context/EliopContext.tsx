@@ -29,6 +29,7 @@ const STORAGE_KEYS = {
   CLOCK_IN_MS: '@eliop/clock_in_ms',
   CLOCK_IN_DIST: '@eliop/clock_in_dist',
   DEVICE_NAME: '@eliop/device_name',
+  HQ_COORDS: '@eliop/hq_coords',
   SHIFTS: '@eliop/shifts',
   TASKS: '@eliop/tasks',
   SOCIAL: '@eliop/social_posts',
@@ -54,9 +55,12 @@ interface EliopContextValue {
   clockInDistance: number | null;
   elapsedSeconds: number;
   now: Date;
+  // Geo-fence & HQ Coordinates
+  hqCoords: { latitude: number; longitude: number };
   isCheckingGeo: boolean;
   geoResult: GeoCheckResult | null;
   initiateClockInCheck: () => Promise<void>;
+  setHqToCurrentLocation: () => Promise<void>;
   simulateWithinRangeCheck: () => void;
   cancelGeoCheck: () => void;
   confirmClockIn: () => Promise<void>;
@@ -109,6 +113,10 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [deviceName, setDeviceName] = useState<string>(getDefaultDeviceName());
+  const [hqCoords, setHqCoords] = useState<{ latitude: number; longitude: number }>({
+    latitude: ENOVATE_HQ.latitude,
+    longitude: ENOVATE_HQ.longitude,
+  });
   const [shifts, setShifts] = useState<ShiftRecord[]>(INITIAL_SHIFTS);
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
   const [socialPosts, setSocialPosts] = useState<SocialPost[]>(INITIAL_SOCIAL_POSTS);
@@ -122,12 +130,13 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [authRaw, clockMsRaw, clockDistRaw, devRaw, shiftsRaw, tasksRaw, socialRaw] =
+        const [authRaw, clockMsRaw, clockDistRaw, devRaw, hqRaw, shiftsRaw, tasksRaw, socialRaw] =
           await Promise.all([
             AsyncStorage.getItem(STORAGE_KEYS.AUTH),
             AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_MS),
             AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_DIST),
             AsyncStorage.getItem(STORAGE_KEYS.DEVICE_NAME),
+            AsyncStorage.getItem(STORAGE_KEYS.HQ_COORDS),
             AsyncStorage.getItem(STORAGE_KEYS.SHIFTS),
             AsyncStorage.getItem(STORAGE_KEYS.TASKS),
             AsyncStorage.getItem(STORAGE_KEYS.SOCIAL),
@@ -143,6 +152,12 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
           if (!Number.isNaN(parsed)) setClockInDistance(parsed);
         }
         if (devRaw) setDeviceName(devRaw);
+        if (hqRaw) {
+          const parsedHq = JSON.parse(hqRaw);
+          if (typeof parsedHq?.latitude === 'number' && typeof parsedHq?.longitude === 'number') {
+            setHqCoords(parsedHq);
+          }
+        }
         if (shiftsRaw) setShifts(JSON.parse(shiftsRaw));
         if (tasksRaw) setTasks(JSON.parse(tasksRaw));
         if (socialRaw) setSocialPosts(JSON.parse(socialRaw));
@@ -206,8 +221,8 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       const distance = calculateDistanceMeters(
         position.coords.latitude,
         position.coords.longitude,
-        ENOVATE_HQ.latitude,
-        ENOVATE_HQ.longitude
+        hqCoords.latitude,
+        hqCoords.longitude
       );
 
       if (distance <= ENOVATE_HQ.radiusMeters) {
@@ -242,7 +257,64 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsCheckingGeo(false);
     }
+  }, [hqCoords]);
+
+  const setHqToCurrentLocation = useCallback(async () => {
+    setIsCheckingGeo(true);
+    const late = isAfterLateThreshold(new Date());
+    const deduction = late ? ENOVATE_HQ.lateDeductionNgn : 0;
+
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setGeoResult({
+          status: 'permission_denied',
+          message:
+            'Location permission was denied. Enable browser/device location access to set HQ to your current position.',
+          estimatedLateDeduction: deduction,
+          isLate: late,
+        });
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+
+      const nextHq = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+      setHqCoords(nextHq);
+      await AsyncStorage.setItem(STORAGE_KEYS.HQ_COORDS, JSON.stringify(nextHq));
+
+      setGeoResult({
+        status: 'within_range',
+        distanceMeters: 0,
+        latitude: nextHq.latitude,
+        longitude: nextHq.longitude,
+        message: `HQ updated to your current location (0 m / ${ENOVATE_HQ.radiusMeters} m radius)`,
+        estimatedLateDeduction: deduction,
+        isLate: late,
+      });
+    } catch {
+      setGeoResult({
+        status: 'error',
+        message: 'Could not read GPS coordinates from this device.',
+        estimatedLateDeduction: deduction,
+        isLate: late,
+      });
+    } finally {
+      setIsCheckingGeo(false);
+    }
   }, []);
+
+  // Run real GPS check once hydrated & authenticated
+  useEffect(() => {
+    if (isReady && isAuthenticated) {
+      initiateClockInCheck();
+    }
+  }, [isReady, isAuthenticated, initiateClockInCheck]);
 
   const simulateWithinRangeCheck = useCallback(() => {
     const late = isAfterLateThreshold(new Date());
@@ -363,9 +435,11 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         clockInDistance,
         elapsedSeconds,
         now,
+        hqCoords,
         isCheckingGeo,
         geoResult,
         initiateClockInCheck,
+        setHqToCurrentLocation,
         simulateWithinRangeCheck,
         cancelGeoCheck,
         confirmClockIn,

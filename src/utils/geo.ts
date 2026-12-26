@@ -1,7 +1,7 @@
 export const ENOVATE_HQ = {
   name: 'Enovate Lab HQ · Kano',
-  latitude: 11.9964, // Kano, Nigeria
-  longitude: 8.5167,
+  latitude: 11.99121, // Enovate Lab HQ, Kano (Google Maps pin)
+  longitude: 8.5719489,
   radiusMeters: 100,
   officeHoursLabel: '9:00 AM – 5:00 PM',
   lateHour: 9,
