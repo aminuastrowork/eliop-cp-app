@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Building2, Mail, Phone } from 'lucide-react-native';
-import { CRM_CONTACTS } from '../data/mockData';
+import { useEliop } from '../context/EliopContext';
 import { BREAKPOINTS, COLORS, FONTS, RADII, SHADOWS, TABULAR_NUMS } from '../theme/tokens';
 import { formatNaira } from '../utils/geo';
 import { StatusPill } from '../components/common/StatusPill';
@@ -16,6 +16,7 @@ export function CRMScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= BREAKPOINTS.tablet;
   const [tab, setTab] = useState<CRMTab>('Contacts');
+  const { crmContacts } = useEliop();
 
   return (
     <ScrollView
@@ -34,7 +35,7 @@ export function CRMScreen() {
 
       {tab === 'Contacts' ? (
         <View style={[styles.grid, isWide && styles.gridWide]}>
-          {CRM_CONTACTS.map((c) => (
+          {crmContacts.map((c) => (
             <View
               key={c.id}
               style={[styles.card, SHADOWS.card, isWide && styles.cardWide]}
@@ -71,7 +72,7 @@ export function CRMScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View style={styles.pipelineRow}>
             {STAGES.map((stage) => {
-              const deals = CRM_CONTACTS.filter((c) => c.stage === stage);
+              const deals = crmContacts.filter((c) => c.stage === stage);
               const total = deals.reduce((sum, d) => sum + d.valueNgn, 0);
               return (
                 <View key={stage} style={[styles.stageCol, SHADOWS.card]}>

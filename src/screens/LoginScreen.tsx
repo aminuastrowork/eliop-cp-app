@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,12 +16,14 @@ import { COLORS, FONTS, RADII, SHADOWS } from '../theme/tokens';
 import { EliopLogo } from '../components/common/EliopLogo';
 
 export function LoginScreen() {
-  const { signIn } = useEliop();
+  const { signIn, signUp, signInDemo } = useEliop();
   const [isSignUp, setIsSignUp] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('aminu@enovatelab.org');
-  const [password, setPassword] = useState('••••••••••');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
 
   const handleSubmit = async () => {
     if (!email.trim() || !password.trim()) {
@@ -28,7 +31,20 @@ export function LoginScreen() {
       return;
     }
     setError('');
-    await signIn(email.trim());
+    setInfo('');
+    setLoading(true);
+    try {
+      if (isSignUp) {
+        const res = await signUp(email.trim(), password, fullName.trim() || 'Team Member');
+        if (!res.ok) setError(res.message || 'Sign up failed.');
+        else if (res.message) setInfo(res.message);
+      } else {
+        const res = await signIn(email.trim(), password);
+        if (!res.ok) setError(res.message || 'Invalid login credentials.');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -80,7 +96,7 @@ export function LoginScreen() {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                placeholder="Enter your password"
+                placeholder="Enter your Operations Hub password"
                 placeholderTextColor={COLORS.textMuted}
                 secureTextEntry
                 style={styles.input}
@@ -88,22 +104,30 @@ export function LoginScreen() {
             </View>
 
             {!!error && <Text style={styles.errorText}>{error}</Text>}
+            {!!info && <Text style={styles.infoText}>{info}</Text>}
 
             <Pressable
               onPress={handleSubmit}
+              disabled={loading}
               style={({ pressed }) => [
                 styles.submitBtn,
                 pressed && { backgroundColor: COLORS.navyHover },
+                loading && { opacity: 0.7 },
               ]}
             >
-              <Text style={styles.submitText}>
-                {isSignUp ? 'Create Account' : 'Sign In'}
-              </Text>
+              {loading ? (
+                <ActivityIndicator color={COLORS.textInverse} />
+              ) : (
+                <Text style={styles.submitText}>
+                  {isSignUp ? 'Create Account' : 'Sign In'}
+                </Text>
+              )}
             </Pressable>
 
             <Pressable
               onPress={() => {
                 setError('');
+                setInfo('');
                 setIsSignUp((v) => !v);
               }}
               style={styles.switchBtn}
@@ -115,11 +139,9 @@ export function LoginScreen() {
               </Text>
             </Pressable>
 
-            {!isSignUp && (
-              <Text style={styles.roleHint}>
-                Access level is determined by account: Staff (aminu@enovatelab.org) or Admin (ahmed@enovatelab.org).
-              </Text>
-            )}
+            <Pressable onPress={signInDemo} style={styles.demoBtn}>
+              <Text style={styles.demoText}>Preview in Offline Demo Mode</Text>
+            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -188,6 +210,12 @@ const styles = StyleSheet.create({
     color: COLORS.rose,
     marginBottom: 12,
   },
+  infoText: {
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    color: COLORS.emeraldDark,
+    marginBottom: 12,
+  },
   submitBtn: {
     minHeight: 48,
     borderRadius: RADII.md,
@@ -206,19 +234,23 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 14,
+    marginTop: 12,
   },
   switchText: {
     fontFamily: FONTS.medium,
     fontSize: 13.5,
     color: COLORS.navy,
   },
-  roleHint: {
+  demoBtn: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  demoText: {
     fontFamily: FONTS.regular,
-    fontSize: 11.5,
+    fontSize: 12.5,
     color: COLORS.textMuted,
-    textAlign: 'center',
-    marginTop: 10,
-    lineHeight: 16,
+    textDecorationLine: 'underline',
   },
 });

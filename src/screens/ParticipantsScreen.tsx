@@ -1,23 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Search } from 'lucide-react-native';
-import { PARTICIPANTS } from '../data/mockData';
+import { useEliop } from '../context/EliopContext';
 import { COLORS, FONTS, RADII, SHADOWS, TABULAR_NUMS } from '../theme/tokens';
 import { StatusPill } from '../components/common/StatusPill';
 
 export function ParticipantsScreen() {
+  const { participants, participantsTotal } = useEliop();
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return PARTICIPANTS;
-    return PARTICIPANTS.filter(
+    if (!q) return participants;
+    return participants.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.code.toLowerCase().includes(q) ||
         p.email.toLowerCase().includes(q)
     );
-  }, [query]);
+  }, [query, participants]);
 
   return (
     <ScrollView
@@ -32,7 +33,7 @@ export function ParticipantsScreen() {
             Registered program fellows, founders, and alumni
           </Text>
         </View>
-        <StatusPill label="809 participants" tone="navy" tabular />
+        <StatusPill label={`${participantsTotal} participants`} tone="navy" tabular />
       </View>
 
       <View style={styles.searchWrap}>

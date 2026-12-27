@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { OKRS } from '../data/mockData';
+import { useEliop } from '../context/EliopContext';
 import { COLORS, FONTS, RADII, SHADOWS, TABULAR_NUMS } from '../theme/tokens';
 import { StatusPill } from '../components/common/StatusPill';
 import { SubTabs } from '../components/common/SubTabs';
@@ -9,10 +9,11 @@ const OKR_TABS = ['Q3 2026', 'All Objectives', 'My OKRs'] as const;
 type OKRTab = (typeof OKR_TABS)[number];
 
 export function OKRScreen() {
+  const { okrs, user } = useEliop();
   const [tab, setTab] = useState<OKRTab>('Q3 2026');
 
   const list =
-    tab === 'My OKRs' ? OKRS.filter((o) => o.owner.includes('Aminu')) : OKRS;
+    tab === 'My OKRs' ? okrs.filter((o) => o.owner.includes(user.name.split(' ')[0])) : okrs;
 
   return (
     <ScrollView

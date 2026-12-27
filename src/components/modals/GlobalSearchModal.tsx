@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Clock, LogOut, Plus, Search } from 'lucide-react-native';
 import { useEliop } from '../../context/EliopContext';
-import { EMPLOYEES, NAV_ITEMS, PARTICIPANTS } from '../../data/mockData';
+import { NAV_ITEMS } from '../../data/mockData';
 import { COLORS, FONTS, RADII } from '../../theme/tokens';
 import { ModuleIcon } from '../common/ModuleIcon';
 import { ResponsiveModal } from './ResponsiveModal';
@@ -19,6 +19,8 @@ export function GlobalSearchModal() {
     clockOut,
     tasks,
     user,
+    staffList,
+    participants,
   } = useEliop();
   const [query, setQuery] = useState('');
 
@@ -42,14 +44,16 @@ export function GlobalSearchModal() {
   const matchedEmployees = useMemo(
     () =>
       q
-        ? EMPLOYEES.filter(
-            (e) =>
-              e.name.toLowerCase().includes(q) ||
-              e.department.toLowerCase().includes(q) ||
-              e.position.toLowerCase().includes(q)
-          ).slice(0, 4)
+        ? staffList
+            .filter(
+              (e) =>
+                e.name.toLowerCase().includes(q) ||
+                e.department.toLowerCase().includes(q) ||
+                e.position.toLowerCase().includes(q)
+            )
+            .slice(0, 4)
         : [],
-    [q]
+    [q, staffList]
   );
 
   const matchedTasks = useMemo(
@@ -61,12 +65,14 @@ export function GlobalSearchModal() {
   const matchedParticipants = useMemo(
     () =>
       q
-        ? PARTICIPANTS.filter(
-            (p) =>
-              p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)
-          ).slice(0, 3)
+        ? participants
+            .filter(
+              (p) =>
+                p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)
+            )
+            .slice(0, 3)
         : [],
-    [q]
+    [q, participants]
   );
 
   const handleClose = () => {

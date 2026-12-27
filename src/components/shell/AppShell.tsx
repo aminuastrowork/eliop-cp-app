@@ -31,6 +31,7 @@ import { ModuleId, NavSection } from '../../types/eliop';
 import { EliopLogo } from '../common/EliopLogo';
 import { ModuleIcon } from '../common/ModuleIcon';
 import { FloatingShiftPill } from '../attendance/FloatingShiftPill';
+import { StatusPill } from '../common/StatusPill';
 
 const SECTIONS: NavSection[] = ['Core', 'Execution', 'Growth & Comms', 'Operations'];
 
@@ -52,6 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     activeModule,
     setActiveModule,
     user,
+    isLiveConnected,
     signOut,
     setLogTaskOpen,
     setSearchOpen,
@@ -207,10 +209,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {!isDesktop ? (
                 <EliopLogo />
               ) : (
-                <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <Text style={styles.headerModuleTitle}>
                     {activeNav?.label ?? 'Dashboard'}
                   </Text>
+                  <StatusPill
+                    label={isLiveConnected ? 'Live DB' : 'Demo'}
+                    tone={isLiveConnected ? 'emerald' : 'slate'}
+                  />
                 </View>
               )}
             </View>

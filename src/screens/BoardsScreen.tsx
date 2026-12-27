@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import { useEliop } from '../context/EliopContext';
-import { BOARDS } from '../data/mockData';
 import { BREAKPOINTS, COLORS, FONTS, RADII, SHADOWS } from '../theme/tokens';
 import { SubTabs } from '../components/common/SubTabs';
 import { StatusPill } from '../components/common/StatusPill';
@@ -27,10 +26,11 @@ type BoardTab = (typeof BOARD_TABS)[number];
 export function BoardsScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= BREAKPOINTS.tablet;
-  const [tab, setTab] = useState<BoardTab>('All Boards');
-  const { setLogTaskOpen } = useEliop();
+  const [tab, setTab] = useState<string>('All Boards');
+  const { setLogTaskOpen, boards } = useEliop();
 
-  const activeBoard = BOARDS.find((b) => b.title === tab);
+  const boardTabs = ['All Boards', ...boards.map((b) => b.title)] as const;
+  const activeBoard = boards.find((b) => b.title === tab);
 
   return (
     <ScrollView
@@ -54,11 +54,11 @@ export function BoardsScreen() {
         </Pressable>
       </View>
 
-      <SubTabs tabs={BOARD_TABS} activeTab={tab} onSelect={setTab} />
+      <SubTabs tabs={boardTabs} activeTab={tab} onSelect={setTab} />
 
       {!activeBoard ? (
         <View style={[styles.grid, isWide && styles.gridWide]}>
-          {BOARDS.map((board) => {
+          {boards.map((board) => {
             const totalItems = board.columns.reduce((acc, c) => acc + c.items.length, 0);
             return (
               <Pressable

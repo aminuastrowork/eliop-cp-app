@@ -3,22 +3,32 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import {
+  BoardSummary,
+  CRMContact,
   DeviceResetRequest,
   Employee,
   GeoCheckResult,
   HQSettings,
   ModuleId,
+  OKRItem,
+  Participant,
   ShiftRecord,
   SocialPost,
   TaskItem,
   UserProfile,
+  WorkplanItem,
 } from '../types/eliop';
 import {
+  BOARDS,
+  CRM_CONTACTS,
   DEFAULT_USER,
   EMPLOYEES,
   INITIAL_SHIFTS,
   INITIAL_SOCIAL_POSTS,
   INITIAL_TASKS,
+  OKRS,
+  PARTICIPANTS,
+  WORKPLAN_ITEMS,
 } from '../data/mockData';
 import {
   calculateDistanceMeters,
@@ -27,6 +37,19 @@ import {
   isAfterLateThreshold,
 } from '../utils/geo';
 import { resolveAdminAccess } from '../utils/auth';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  fetchLiveBoards,
+  fetchLiveCRM,
+  fetchLiveOfficeLocation,
+  fetchLiveOKRs,
+  fetchLiveParticipants,
+  fetchLiveProfile,
+  fetchLiveStaff,
+  fetchLiveWorkplan,
+  liveAttendancePunch,
+  setLiveOfficeLocation,
+} from '../lib/eliop-api';
 
 const STORAGE_KEYS = {
   AUTH: '@eliop/auth',
@@ -73,10 +96,13 @@ function getDefaultDeviceName(): string {
 interface EliopContextValue {
   isReady: boolean;
   isAuthenticated: boolean;
+  isLiveConnected: boolean;
   user: UserProfile;
   activeModule: ModuleId;
   setActiveModule: (module: ModuleId) => void;
-  signIn: (email?: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<{ ok: boolean; message?: string }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ ok: boolean; message?: string }>;
+  signInDemo: () => Promise<void>;
   signOut: () => Promise<void>;
 
   // Profile & Auth
@@ -107,11 +133,16 @@ interface EliopContextValue {
   deviceRequests: DeviceResetRequest[];
   reviewDeviceRequest: (id: string, decision: 'Approved' | 'Rejected') => void;
 
-  // Staff Roles (Admin)
+  // Live / Synced Module Data
   staffList: Employee[];
   toggleEmployeeAdmin: (empId: string) => void;
+  okrs: OKRItem[];
+  boards: BoardSummary[];
+  crmContacts: CRMContact[];
+  participants: Participant[];
+  participantsTotal: number;
+  workplanItems: WorkplanItem[];
 
-  // Data
   shifts: ShiftRecord[];
   tasks: TaskItem[];
   addTask: (task: Omit<TaskItem, 'id' | 'completed'>) => void;
@@ -137,6 +168,7 @@ const EliopContext = createContext<EliopContextValue | undefined>(undefined);
 export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [user, setUser] = useState<UserProfile>(DEFAULT_USER);
   const [storedPassword, setStoredPassword] = useState<string>('eliop2026');
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
@@ -160,7 +192,14 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [hqSettings, setHqSettings] = useState<HQSettings>(DEFAULT_HQ_SETTINGS);
   const [deviceRequests, setDeviceRequests] =
     useState<DeviceResetRequest[]>(INITIAL_DEVICE_REQUESTS);
+
   const [staffList, setStaffList] = useState<Employee[]>(EMPLOYEES);
+  const [okrs, setOkrs] = useState<OKRItem[]>(OKRS);
+  const [boards, setBoards] = useState<BoardSummary[]>(BOARDS);
+  const [crmContacts, setCrmContacts] = useState<CRMContact[]>(CRM_CONTACTS);
+  const [participants, setParticipants] = useState<Participant[]>(PARTICIPANTS);
+  const [participantsTotal, setParticipantsTotal] = useState<number>(809);
+  const [workplanItems, setWorkplanItems] = useState<WorkplanItem[]>(WORKPLAN_ITEMS);
 
   const [shifts, setShifts] = useState<ShiftRecord[]>(INITIAL_SHIFTS);
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
@@ -171,6 +210,62 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [isSearchOpen, setSearchOpen] = useState(false);
   const [isProfileOpen, setProfileOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+
+  const hydrateLiveWorkspace = useCallback(async (userId: string, email: string) => {
+    const profile = await fetchLiveProfile(userId);
+    const fullName = profile?.full_name || email.split('@')[0] || 'Team Member';
+    const parts = fullName.trim().split(/\s+/);
+    const initials =
+      parts.length >= 2
+        ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+        : fullName.slice(0, 2).toUpperCase();
+
+    const roleStr = profile?.role || 'Staff';
+    const isAdmin =
+      ['super_admin', 'admin', 'hr', 'executive'].some((r) =>
+        roleStr.toLowerCase().includes(r)
+      ) || resolveAdminAccess({ email, position: roleStr });
+
+    setUser({
+      initials,
+      name: fullName,
+      email,
+      role: roleStr.replace(/_/g, ' '),
+      isAdmin,
+      avatarUri: profile?.avatar_url || null,
+    });
+    setIsLiveConnected(true);
+
+    // Sync live HQ coordinates & workspace modules in parallel
+    const [hqLoc, liveStaff, liveOkrs, liveBoards, liveCrm, liveParts, liveWorkplan] =
+      await Promise.all([
+        profile?.organization_id ? fetchLiveOfficeLocation(profile.organization_id) : Promise.resolve(null),
+        fetchLiveStaff(),
+        fetchLiveOKRs(),
+        fetchLiveBoards(),
+        fetchLiveCRM(),
+        fetchLiveParticipants(),
+        fetchLiveWorkplan(),
+      ]);
+
+    if (hqLoc) {
+      setHqSettings((prev) => ({
+        ...prev,
+        latitude: hqLoc.latitude,
+        longitude: hqLoc.longitude,
+        radiusMeters: hqLoc.radius_meters || prev.radiusMeters,
+      }));
+    }
+    if (liveStaff) setStaffList(liveStaff);
+    if (liveOkrs) setOkrs(liveOkrs);
+    if (liveBoards) setBoards(liveBoards);
+    if (liveCrm) setCrmContacts(liveCrm);
+    if (liveParts) {
+      setParticipants(liveParts.items);
+      setParticipantsTotal(liveParts.totalCount);
+    }
+    if (liveWorkplan) setWorkplanItems(liveWorkplan);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -187,6 +282,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
           shiftsRaw,
           tasksRaw,
           socialRaw,
+          sessionRes,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.AUTH),
           AsyncStorage.getItem(STORAGE_KEYS.CLOCK_IN_MS),
@@ -199,9 +295,9 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem(STORAGE_KEYS.SHIFTS),
           AsyncStorage.getItem(STORAGE_KEYS.TASKS),
           AsyncStorage.getItem(STORAGE_KEYS.SOCIAL),
+          isSupabaseConfigured ? supabase.auth.getSession() : Promise.resolve({ data: { session: null } }),
         ]);
 
-        if (authRaw === 'true') setIsAuthenticated(true);
         if (clockMsRaw) {
           const parsed = Number(clockMsRaw);
           if (!Number.isNaN(parsed) && parsed > 0) setClockInTimestamp(parsed);
@@ -217,24 +313,35 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
             setHqSettings({ ...DEFAULT_HQ_SETTINGS, ...parsedHq });
           }
         }
-        if (avatarRaw || adminRaw !== null) {
-          setUser((prev) => ({
-            ...prev,
-            avatarUri: avatarRaw || null,
-            isAdmin: adminRaw === 'true' ? true : prev.isAdmin,
-          }));
-        }
         if (pwRaw) setStoredPassword(pwRaw);
         if (shiftsRaw) setShifts(JSON.parse(shiftsRaw));
         if (tasksRaw) setTasks(JSON.parse(tasksRaw));
         if (socialRaw) setSocialPosts(JSON.parse(socialRaw));
+
+        const liveSession = sessionRes?.data?.session;
+        if (liveSession?.user) {
+          setIsAuthenticated(true);
+          await hydrateLiveWorkspace(
+            liveSession.user.id,
+            liveSession.user.email || DEFAULT_USER.email
+          );
+        } else if (authRaw === 'true') {
+          setIsAuthenticated(true);
+          if (avatarRaw || adminRaw !== null) {
+            setUser((prev) => ({
+              ...prev,
+              avatarUri: avatarRaw || null,
+              isAdmin: adminRaw === 'true' ? true : prev.isAdmin,
+            }));
+          }
+        }
       } catch {
         // Ignore hydration errors
       } finally {
         setIsReady(true);
       }
     })();
-  }, []);
+  }, [hydrateLiveWorkspace]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -247,36 +354,74 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     ? Math.max(0, Math.floor((now.getTime() - clockInTimestamp) / 1000))
     : 0;
 
-  const signIn = useCallback(async (email?: string) => {
-    if (email && email.trim()) {
-      const clean = email.trim().toLowerCase();
-      const matched = EMPLOYEES.find((e) => e.email.toLowerCase() === clean);
-      if (matched) {
-        const isAdminAccount = resolveAdminAccess({
-          email: matched.email,
-          department: matched.department,
-          position: matched.position,
-        });
-        setUser((prev) => ({
-          ...prev,
-          initials: matched.initials,
-          name: matched.name,
-          email: matched.email,
-          role: matched.position,
-          isAdmin: isAdminAccount,
-        }));
-        await AsyncStorage.setItem(STORAGE_KEYS.IS_ADMIN, String(isAdminAccount));
-      } else {
-        const isAdminEmail = resolveAdminAccess({ email: email.trim() });
-        setUser((prev) => ({ ...prev, email: email.trim(), isAdmin: isAdminEmail }));
-        await AsyncStorage.setItem(STORAGE_KEYS.IS_ADMIN, String(isAdminEmail));
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const cleanEmail = email.trim();
+      if (!cleanEmail || !password) {
+        return { ok: false, message: 'Please enter your email and password.' };
       }
-    }
+
+      if (isSupabaseConfigured) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error) {
+          return { ok: false, message: error.message };
+        }
+        if (data.user) {
+          await hydrateLiveWorkspace(data.user.id, data.user.email || cleanEmail);
+          setIsAuthenticated(true);
+          await AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+          return { ok: true };
+        }
+      }
+
+      return { ok: false, message: 'Supabase is not configured.' };
+    },
+    [hydrateLiveWorkspace]
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string, fullName: string) => {
+      const cleanEmail = email.trim();
+      if (!cleanEmail || !password || !fullName.trim()) {
+        return { ok: false, message: 'Please enter your name, email, and password.' };
+      }
+      if (isSupabaseConfigured) {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { data: { full_name: fullName.trim() } },
+        });
+        if (error) return { ok: false, message: error.message };
+        if (data.session?.user) {
+          await hydrateLiveWorkspace(data.session.user.id, cleanEmail);
+          setIsAuthenticated(true);
+          return { ok: true };
+        }
+        return {
+          ok: true,
+          message: 'Account created. Check your email to confirm before signing in.',
+        };
+      }
+      return { ok: false, message: 'Supabase is not configured.' };
+    },
+    [hydrateLiveWorkspace]
+  );
+
+  const signInDemo = useCallback(async () => {
+    setIsLiveConnected(false);
+    setUser(DEFAULT_USER);
     setIsAuthenticated(true);
     await AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'true');
   }, []);
 
   const signOut = useCallback(async () => {
+    if (isSupabaseConfigured) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setIsLiveConnected(false);
     setIsAuthenticated(false);
     setActiveModule('dashboard');
     await AsyncStorage.setItem(STORAGE_KEYS.AUTH, 'false');
@@ -299,6 +444,11 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       if (next.trim().length < 6) {
         return { ok: false, message: 'New password must be at least 6 characters.' };
       }
+      if (isLiveConnected && isSupabaseConfigured) {
+        const { error } = await supabase.auth.updateUser({ password: next.trim() });
+        if (error) return { ok: false, message: error.message };
+        return { ok: true, message: 'Password updated on your live ELIOP account.' };
+      }
       if (current !== storedPassword && current !== '••••••••••') {
         return { ok: false, message: 'Current password is incorrect.' };
       }
@@ -306,7 +456,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem(STORAGE_KEYS.PASSWORD, next.trim());
       return { ok: true, message: 'Password updated successfully.' };
     },
-    [storedPassword]
+    [isLiveConnected, storedPassword]
   );
 
   const switchDemoRole = useCallback(async (isAdmin: boolean) => {
@@ -329,8 +479,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       if (status !== 'granted') {
         setGeoResult({
           status: 'permission_denied',
-          message:
-            `Location permission was denied. Enable GPS access to verify you are within ${hqSettings.radiusMeters} m of Enovate Lab HQ.`,
+          message: `Location permission was denied. Enable GPS access to verify you are within ${hqSettings.radiusMeters} m of Enovate Lab HQ.`,
           estimatedLateDeduction: deduction,
           isLate: late,
         });
@@ -392,8 +541,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       if (status !== 'granted') {
         setGeoResult({
           status: 'permission_denied',
-          message:
-            'Location permission was denied. Enable browser/device location access to set HQ to your current position.',
+          message: 'Location permission was denied. Enable GPS to set HQ to your current position.',
           estimatedLateDeduction: deduction,
           isLate: late,
         });
@@ -409,6 +557,13 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         latitude: Number(position.coords.latitude.toFixed(6)),
         longitude: Number(position.coords.longitude.toFixed(6)),
       };
+
+      if (isLiveConnected) {
+        await setLiveOfficeLocation(updated.latitude, updated.longitude, updated.radiusMeters).catch(
+          () => {}
+        );
+      }
+
       setHqSettings(updated);
       await AsyncStorage.setItem(STORAGE_KEYS.HQ_SETTINGS, JSON.stringify(updated));
 
@@ -431,16 +586,21 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsCheckingGeo(false);
     }
-  }, [user.isAdmin, hqSettings]);
+  }, [user.isAdmin, hqSettings, isLiveConnected]);
 
   const updateHqSettings = useCallback(
     async (partial: Partial<HQSettings>) => {
       if (!user.isAdmin) return;
       const updated = { ...hqSettings, ...partial };
+      if (isLiveConnected) {
+        await setLiveOfficeLocation(updated.latitude, updated.longitude, updated.radiusMeters).catch(
+          () => {}
+        );
+      }
       setHqSettings(updated);
       await AsyncStorage.setItem(STORAGE_KEYS.HQ_SETTINGS, JSON.stringify(updated));
     },
-    [user.isAdmin, hqSettings]
+    [user.isAdmin, hqSettings, isLiveConnected]
   );
 
   useEffect(() => {
@@ -468,6 +628,14 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const confirmClockIn = useCallback(async () => {
     const timestamp = Date.now();
     const dist = geoResult?.distanceMeters ?? 47;
+    if (isLiveConnected) {
+      await liveAttendancePunch({
+        action: 'in',
+        lat: geoResult?.latitude ?? hqSettings.latitude,
+        lng: geoResult?.longitude ?? hqSettings.longitude,
+        deviceToken: deviceName,
+      }).catch(() => {});
+    }
     setClockInTimestamp(timestamp);
     setClockInDistance(dist);
     setGeoResult(null);
@@ -476,10 +644,18 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.setItem(STORAGE_KEYS.CLOCK_IN_MS, String(timestamp)),
       AsyncStorage.setItem(STORAGE_KEYS.CLOCK_IN_DIST, String(dist)),
     ]);
-  }, [geoResult]);
+  }, [geoResult, isLiveConnected, hqSettings, deviceName]);
 
   const clockOut = useCallback(async () => {
     if (!clockInTimestamp) return;
+    if (isLiveConnected) {
+      await liveAttendancePunch({
+        action: 'out',
+        lat: hqSettings.latitude,
+        lng: hqSettings.longitude,
+        deviceToken: deviceName,
+      }).catch(() => {});
+    }
     const inDate = new Date(clockInTimestamp);
     const outDate = new Date();
     const late = isAfterLateThreshold(inDate);
@@ -510,16 +686,13 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.removeItem(STORAGE_KEYS.CLOCK_IN_DIST),
       AsyncStorage.setItem(STORAGE_KEYS.SHIFTS, JSON.stringify(updatedShifts)),
     ]);
-  }, [clockInTimestamp, clockInDistance, shifts, hqSettings]);
+  }, [clockInTimestamp, clockInDistance, shifts, hqSettings, isLiveConnected, deviceName]);
 
   const updateDeviceName = useCallback(
     async (newName: string, reason?: string) => {
       const trimmed = newName.trim();
       if (!trimmed) return;
-      if (user.isAdmin) {
-        setDeviceName(trimmed);
-        await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_NAME, trimmed);
-      } else {
+      if (!user.isAdmin) {
         const req: DeviceResetRequest = {
           id: `dr-${Date.now()}`,
           employeeName: user.name,
@@ -531,9 +704,9 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
           requestedAt: 'Just now',
         };
         setDeviceRequests((prev) => [req, ...prev]);
-        setDeviceName(trimmed);
-        await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_NAME, trimmed);
       }
+      setDeviceName(trimmed);
+      await AsyncStorage.setItem(STORAGE_KEYS.DEVICE_NAME, trimmed);
     },
     [user, deviceName]
   );
@@ -594,10 +767,13 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       value={{
         isReady,
         isAuthenticated,
+        isLiveConnected,
         user,
         activeModule,
         setActiveModule,
         signIn,
+        signUp,
+        signInDemo,
         signOut,
         updateAvatarUri,
         changePassword,
@@ -623,6 +799,12 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         reviewDeviceRequest,
         staffList,
         toggleEmployeeAdmin,
+        okrs,
+        boards,
+        crmContacts,
+        participants,
+        participantsTotal,
+        workplanItems,
         shifts,
         tasks,
         addTask,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { WORKPLAN_ITEMS } from '../data/mockData';
+import { useEliop } from '../context/EliopContext';
 import { COLORS, FONTS, RADII, SHADOWS } from '../theme/tokens';
 import { SubTabs } from '../components/common/SubTabs';
 import { StatusPill } from '../components/common/StatusPill';
@@ -10,9 +10,10 @@ const WORKPLAN_TABS = ['2026 Timeline', 'Active Programs', 'Completed'] as const
 type WorkplanTab = (typeof WORKPLAN_TABS)[number];
 
 export function WorkplanScreen() {
+  const { workplanItems } = useEliop();
   const [tab, setTab] = useState<WorkplanTab>('2026 Timeline');
 
-  const items = WORKPLAN_ITEMS.filter((w) => {
+  const items = workplanItems.filter((w) => {
     if (tab === 'Active Programs') return w.status === 'In Progress';
     if (tab === 'Completed') return w.status === 'Completed';
     return true;

@@ -1,0 +1,266 @@
+import { supabase, isSupabaseConfigured } from './supabase';
+import {
+  BoardSummary,
+  CRMContact,
+  Employee,
+  OKRItem,
+  Participant,
+  WorkplanItem,
+} from '../types/eliop';
+
+const db = supabase as any;
+
+export interface LiveProfileRow {
+  id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: string | null;
+  organization_id: string | null;
+  is_active: boolean | null;
+}
+
+export async function fetchLiveProfile(userId: string): Promise<LiveProfileRow | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await db
+    .from('profiles')
+    .select('id, full_name, avatar_url, role, organization_id, is_active')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) return null;
+  return data as LiveProfileRow | null;
+}
+
+export async function fetchLiveOfficeLocation(orgId: string) {
+  if (!isSupabaseConfigured || !orgId) return null;
+  const { data, error } = await db
+    .from('hr_office_locations')
+    .select('id, latitude, longitude, radius_meters')
+    .eq('organization_id', orgId)
+    .eq('is_active', true)
+    .maybeSingle();
+  if (error) return null;
+  return data as { id: string; latitude: number; longitude: number; radius_meters: number } | null;
+}
+
+export async function setLiveOfficeLocation(
+  latitude: number,
+  longitude: number,
+  radiusMeters: number
+) {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await db.rpc('set_office_location', {
+    p_latitude: latitude,
+    p_longitude: longitude,
+    p_accuracy_m: 15,
+    p_radius_meters: radiusMeters,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function liveAttendancePunch(params: {
+  action: 'in' | 'out';
+  lat: number | null;
+  lng: number | null;
+  deviceToken: string;
+}) {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await db.rpc('attendance_punch', {
+    p_action: params.action,
+    p_lat: params.lat,
+    p_lng: params.lng,
+    p_accuracy_m: 20,
+    p_device_token: params.deviceToken,
+    p_outside_reason: null,
+    p_outside_note: null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchLiveStaff(): Promise<Employee[] | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await db
+    .from('profiles')
+    .select('id, full_name, role, avatar_url, is_active, created_at')
+    .order('full_name', { ascending: true })
+    .limit(50);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+
+  return data.map((row: any, idx: number) => {
+    const name = row.full_name || 'Team Member';
+    const parts = name.trim().split(/\s+/);
+    const initials =
+      parts.length >= 2
+        ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+        : name.slice(0, 2).toUpperCase();
+    const roleStr = String(row.role || 'contributor');
+    const isAdmin = ['super_admin', 'admin', 'hr', 'executive'].some((r) =>
+      roleStr.toLowerCase().includes(r)
+    );
+    return {
+      id: row.id || `live-emp-${idx}`,
+      initials,
+      name,
+      position: roleStr.replace(/_/g, ' '),
+      department: isAdmin ? 'Operations' : 'General',
+      email: `${name.toLowerCase().replace(/\s+/g, '.')}@enovatelab.org`,
+      phone: '+234 800 000 0000',
+      location: 'Enovate Lab HQ · Kano',
+      joinDate: row.created_at ? new Date(row.created_at).toLocaleDateString('en-GB') : '2026',
+      monthlySalary: 320000,
+      deductions: 0,
+      status: row.is_active === false ? 'On Leave' : 'Active',
+      isAdmin,
+      attendanceMatrix: ['P', 'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P'],
+      missingDocs: [],
+    };
+  });
+}
+
+export async function fetchLiveOKRs(): Promise<OKRItem[] | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data: objs, error } = await db
+    .from('objectives')
+    .select('id, title, status, progress, quarter, key_results(title, progress)')
+    .limit(20);
+  if (error || !Array.isArray(objs) || objs.length === 0) return null;
+
+  return objs.map((o: any) => ({
+    id: o.id,
+    objective: o.title || 'Untitled Objective',
+    owner: 'Enovate Lab',
+    quarter: o.quarter || 'Q3 2026',
+    status:
+      o.status === 'overdue' || o.status === 'behind'
+        ? 'Overdue'
+        : o.status === 'at_risk'
+        ? 'At Risk'
+        : 'On Track',
+    progress: typeof o.progress === 'number' ? Math.round(o.progress) : 0,
+    keyResults: Array.isArray(o.key_results)
+      ? o.key_results.map((kr: any) => ({
+          title: kr.title || 'Key Result',
+          progress: typeof kr.progress === 'number' ? Math.round(kr.progress) : 0,
+        }))
+      : [],
+  }));
+}
+
+export async function fetchLiveBoards(): Promise<BoardSummary[] | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data: boards, error } = await db
+    .from('boards')
+    .select('id, title, description, board_columns(id, title, cards(id, title))')
+    .limit(10);
+  if (error || !Array.isArray(boards) || boards.length === 0) return null;
+
+  const accents = ['#072247', '#10b981', '#f59e0b', '#6366f1'];
+  return boards.map((b: any, i: number) => ({
+    id: b.id,
+    title: b.title || 'Board',
+    accentColor: accents[i % accents.length],
+    description: b.description || 'Operations workspace board',
+    columns: Array.isArray(b.board_columns)
+      ? b.board_columns.map((col: any) => ({
+          title: col.title || 'Column',
+          items: Array.isArray(col.cards)
+            ? col.cards.slice(0, 10).map((c: any) => ({
+                id: c.id,
+                title: c.title || 'Card',
+                tag: 'Live',
+                assignee: 'EL',
+              }))
+            : [],
+        }))
+      : [],
+  }));
+}
+
+export async function fetchLiveCRM(): Promise<CRMContact[] | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await db
+    .from('contacts')
+    .select('id, full_name, company, job_title, email, phone')
+    .limit(20);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+
+  return data.map((c: any) => ({
+    id: c.id,
+    name: c.full_name || 'Contact',
+    organization: c.company || 'Partner',
+    role: c.job_title || 'Lead',
+    email: c.email || '—',
+    phone: c.phone || '—',
+    stage: 'Qualified',
+    valueNgn: 2500000,
+  }));
+}
+
+export async function fetchLiveParticipants(): Promise<{
+  items: Participant[];
+  totalCount: number;
+} | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data, count, error } = await db
+    .from('participants')
+    .select('id, participant_code, full_name, email, status, participant_type, experience_level', {
+      count: 'exact',
+    })
+    .limit(30);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+
+  return {
+    totalCount: count ?? data.length,
+    items: data.map((p: any) => ({
+      id: p.id,
+      code: p.participant_code || 'ENV-00000',
+      name: p.full_name || p.email || 'Participant',
+      email: p.email || '—',
+      program: 'Enovate Cohort',
+      type:
+        p.participant_type === 'fellow'
+          ? 'Fellow'
+          : p.participant_type === 'trainee'
+          ? 'Trainee'
+          : 'Founder',
+      experienceLevel:
+        p.experience_level === 'alumni'
+          ? 'Alumni'
+          : p.experience_level === 'growth'
+          ? 'Growth'
+          : 'Early',
+      status:
+        p.status === 'graduated'
+          ? 'Graduated'
+          : p.status === 'pending'
+          ? 'Pending'
+          : 'Active',
+    })),
+  };
+}
+
+export async function fetchLiveWorkplan(): Promise<WorkplanItem[] | null> {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await db
+    .from('workplan_items')
+    .select('id, title, status, start_month, end_month')
+    .limit(20);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+
+  const colors = ['#072247', '#10b981', '#4f46e5', '#f59e0b', '#ef4444'];
+  return data.map((w: any, i: number) => ({
+    id: w.id,
+    program: w.title || 'Workplan Item',
+    owner: 'Enovate Team',
+    color: colors[i % colors.length],
+    startMonth: typeof w.start_month === 'number' ? Math.max(0, w.start_month - 1) : 0,
+    endMonth: typeof w.end_month === 'number' ? Math.min(11, w.end_month - 1) : 5,
+    status:
+      w.status === 'completed'
+        ? 'Completed'
+        : w.status === 'planned'
+        ? 'Planned'
+        : 'In Progress',
+  }));
+}

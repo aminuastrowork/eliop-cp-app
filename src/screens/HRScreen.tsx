@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Award, Calendar, FileWarning, Users } from 'lucide-react-native';
 import { useEliop } from '../context/EliopContext';
-import { EMPLOYEES, KUDOS_FEED } from '../data/mockData';
+import { KUDOS_FEED } from '../data/mockData';
 import { BREAKPOINTS, COLORS, FONTS, RADII, SHADOWS, TABULAR_NUMS } from '../theme/tokens';
 import { formatNaira } from '../utils/geo';
 import { StatusPill } from '../components/common/StatusPill';
@@ -38,7 +38,7 @@ export function HRScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= BREAKPOINTS.tablet;
   const [activeTab, setActiveTab] = useState<HRTab>('Overview');
-  const { setSelectedEmployee } = useEliop();
+  const { setSelectedEmployee, staffList } = useEliop();
 
   const renderOverview = () => (
     <View style={styles.sectionGap}>
@@ -48,7 +48,7 @@ export function HRScreen() {
             <Text style={styles.cardLabel}>Active Staff</Text>
             <Users size={18} color={COLORS.navy} />
           </View>
-          <Text style={[styles.bigStat, TABULAR_NUMS]}>12</Text>
+          <Text style={[styles.bigStat, TABULAR_NUMS]}>{staffList.length}</Text>
           <Text style={styles.mutedText}>11 on-site in Kano HQ · 1 on leave</Text>
         </View>
 
@@ -98,7 +98,7 @@ export function HRScreen() {
             <Text style={[styles.colMoney, styles.thText]}>Projected Net</Text>
           </View>
 
-          {EMPLOYEES.map((emp) => {
+          {staffList.map((emp) => {
             const net = emp.monthlySalary - emp.deductions;
             return (
               <Pressable
@@ -166,7 +166,7 @@ export function HRScreen() {
 
   const renderEmployees = () => (
     <View style={[styles.empGrid, isWide && styles.empGridWide]}>
-      {EMPLOYEES.map((emp) => (
+      {staffList.map((emp) => (
         <Pressable
           key={emp.id}
           onPress={() => setSelectedEmployee(emp)}
@@ -197,7 +197,7 @@ export function HRScreen() {
   );
 
   const renderDocuments = () => {
-    const withGaps = EMPLOYEES.filter((e) => e.missingDocs.length > 0);
+    const withGaps = staffList.filter((e) => e.missingDocs.length > 0);
     return (
       <View style={[styles.card, SHADOWS.card]}>
         <View style={styles.cardHeaderRow}>
