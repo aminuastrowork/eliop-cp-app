@@ -1,7 +1,8 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AnimatedLogoLoader } from './src/components/common/AnimatedLogoLoader';
 import {
   useFonts,
   Inter_400Regular,
@@ -36,7 +37,7 @@ function EliopRouter() {
   if (!isReady) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator size="large" color={COLORS.navy} />
+        <AnimatedLogoLoader size="lg" label="Loading ELIOP..." />
       </View>
     );
   }
@@ -95,7 +96,7 @@ export default function App() {
   if (!fontsLoaded) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator size="large" color={COLORS.navy} />
+        <AnimatedLogoLoader size="lg" label="Loading ELIOP..." />
       </View>
     );
   }

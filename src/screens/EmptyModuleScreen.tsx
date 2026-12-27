@@ -136,9 +136,9 @@ export function EmptyModuleScreen({
 
       <SubTabs tabs={cfg.tabs} activeTab={tab} onSelect={setTab} />
 
-      <View style={[styles.emptyCard, SHADOWS.card]}>
-        <View style={styles.iconCircle}>
-          <ModuleIcon name={cfg.iconName} size={26} color={COLORS.navy} />
+      <View style={styles.emptyCard}>
+        <View style={[styles.iconCircle, SHADOWS.card]}>
+          <ModuleIcon name={cfg.iconName} size={24} color={COLORS.textMuted} />
         </View>
         <Text style={styles.emptyTitle}>{cfg.emptyTitle}</Text>
         <Text style={styles.emptyBody}>{cfg.emptyBody}</Text>
@@ -183,24 +183,27 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   emptyCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.xxl,
+    backgroundColor: 'rgba(241, 245, 249, 0.55)',
+    borderRadius: RADII.xl,
     borderWidth: 1,
+    borderStyle: 'dashed',
     borderColor: COLORS.border,
     paddingVertical: 48,
     paddingHorizontal: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 10,
   },
   iconCircle: {
     width: 56,
     height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.surfaceSubtle,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   emptyTitle: {
     fontFamily: FONTS.bold,

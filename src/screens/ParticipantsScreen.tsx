@@ -61,7 +61,7 @@ export function ParticipantsScreen() {
                 <Text style={[styles.code, TABULAR_NUMS]}>{p.code}</Text>
               </View>
               <Text style={styles.email}>
-                {p.email} · {p.program}
+                {p.email} · {p.program} · {p.type} ({p.experienceLevel})
               </Text>
             </View>
             <StatusPill

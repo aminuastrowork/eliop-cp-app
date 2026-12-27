@@ -145,6 +145,8 @@ export interface Participant {
   name: string;
   email: string;
   program: string;
+  type: 'Founder' | 'Fellow' | 'Trainee';
+  experienceLevel: 'Early' | 'Growth' | 'Alumni';
   status: 'Active' | 'Graduated' | 'Pending';
 }
 

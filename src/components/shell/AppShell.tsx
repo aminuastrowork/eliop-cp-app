@@ -259,10 +259,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <FloatingShiftPill />
           </View>
 
-          {/* Mobile Bottom Tab Bar */}
+          {/* Mobile Floating Bottom Tab Bar */}
           {!isDesktop && (
             <SafeAreaView edges={['bottom']} style={styles.bottomBarSafe}>
-              <View style={styles.bottomBar}>
+              <View style={[styles.bottomBar, SHADOWS.elevated]}>
                 {MOBILE_TABS.map((tab) => {
                   const isMore = tab.id === 'more';
                   const isActive =
@@ -631,16 +631,20 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bottomBarSafe: {
-    backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 12,
+    paddingBottom: 12,
   },
   bottomBar: {
-    height: 60,
+    height: 64,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   bottomTab: {
     flex: 1,

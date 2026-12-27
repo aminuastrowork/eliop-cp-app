@@ -460,12 +460,12 @@ export const CRM_CONTACTS: CRMContact[] = [
 ];
 
 export const PARTICIPANTS: Participant[] = [
-  { id: 'p-1', code: 'ENV-00815', name: 'Kabiru Danjuma', email: 'kabiru.d@gmail.com', program: 'Founders Cohort IV', status: 'Active' },
-  { id: 'p-2', code: 'ENV-00814', name: 'Maryam Usman', email: 'maryam.usman@outlook.com', program: 'Women in Tech', status: 'Active' },
-  { id: 'p-3', code: 'ENV-00813', name: 'Tunde Bakare', email: 'tunde.b@yahoo.com', program: 'Product Engineering', status: 'Graduated' },
-  { id: 'p-4', code: 'ENV-00812', name: 'Amina Suleiman', email: 'amina.s@enovate.ng', program: 'Founders Cohort IV', status: 'Active' },
-  { id: 'p-5', code: 'ENV-00811', name: 'Musa Aliyu', email: 'musa.aliyu@gmail.com', program: 'Data & AI Track', status: 'Pending' },
-  { id: 'p-6', code: 'ENV-00810', name: 'Hauwa Ibrahim', email: 'hauwa.i@gmail.com', program: 'Women in Tech', status: 'Active' },
+  { id: 'p-1', code: 'ENV-00815', name: 'Kabiru Danjuma', email: 'kabiru.d@gmail.com', program: 'Founders Cohort IV', type: 'Founder', experienceLevel: 'Growth', status: 'Active' },
+  { id: 'p-2', code: 'ENV-00814', name: 'Maryam Usman', email: 'maryam.usman@outlook.com', program: 'Women in Tech', type: 'Fellow', experienceLevel: 'Early', status: 'Active' },
+  { id: 'p-3', code: 'ENV-00813', name: 'Tunde Bakare', email: 'tunde.b@yahoo.com', program: 'Product Engineering', type: 'Trainee', experienceLevel: 'Alumni', status: 'Graduated' },
+  { id: 'p-4', code: 'ENV-00812', name: 'Amina Suleiman', email: 'amina.s@enovate.ng', program: 'Founders Cohort IV', type: 'Founder', experienceLevel: 'Growth', status: 'Active' },
+  { id: 'p-5', code: 'ENV-00811', name: 'Musa Aliyu', email: 'musa.aliyu@gmail.com', program: 'Data & AI Track', type: 'Trainee', experienceLevel: 'Early', status: 'Pending' },
+  { id: 'p-6', code: 'ENV-00810', name: 'Hauwa Ibrahim', email: 'hauwa.i@gmail.com', program: 'Women in Tech', type: 'Fellow', experienceLevel: 'Early', status: 'Active' },
 ];
 
 export const INITIAL_SOCIAL_POSTS: SocialPost[] = [
