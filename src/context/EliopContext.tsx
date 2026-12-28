@@ -325,7 +325,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
             liveSession.user.id,
             liveSession.user.email || DEFAULT_USER.email
           );
-        } else if (authRaw === 'true') {
+        } else if (!isSupabaseConfigured && authRaw === 'true') {
           setIsAuthenticated(true);
           if (avatarRaw || adminRaw !== null) {
             setUser((prev) => ({
@@ -629,12 +629,23 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     const timestamp = Date.now();
     const dist = geoResult?.distanceMeters ?? 47;
     if (isLiveConnected) {
-      await liveAttendancePunch({
-        action: 'in',
-        lat: geoResult?.latitude ?? hqSettings.latitude,
-        lng: geoResult?.longitude ?? hqSettings.longitude,
-        deviceToken: deviceName,
-      }).catch(() => {});
+      try {
+        await liveAttendancePunch({
+          action: 'in',
+          lat: geoResult?.latitude ?? hqSettings.latitude,
+          lng: geoResult?.longitude ?? hqSettings.longitude,
+          deviceToken: deviceName,
+        });
+      } catch (err: any) {
+        setGeoResult({
+          status: 'error',
+          distanceMeters: dist,
+          message: err?.message || 'Clock-in rejected by Operations Hub server.',
+          estimatedLateDeduction: geoResult?.estimatedLateDeduction ?? 0,
+          isLate: Boolean(geoResult?.isLate),
+        });
+        return;
+      }
     }
     setClockInTimestamp(timestamp);
     setClockInDistance(dist);

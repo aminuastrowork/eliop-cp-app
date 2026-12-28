@@ -39,6 +39,8 @@ export function SlideToClockIn({
     PanResponder.create({
       onStartShouldSetPanResponder: () => !disabledRef.current,
       onMoveShouldSetPanResponder: () => !disabledRef.current,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderMove: (_, gesture) => {
         const clamped = Math.max(0, Math.min(maxSlideRef.current, gesture.dx));
         translateX.setValue(clamped);

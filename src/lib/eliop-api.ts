@@ -15,6 +15,8 @@ export interface LiveProfileRow {
   full_name: string | null;
   avatar_url: string | null;
   role: string | null;
+  job_title: string | null;
+  phone: string | null;
   organization_id: string | null;
   is_active: boolean | null;
 }
@@ -23,7 +25,7 @@ export async function fetchLiveProfile(userId: string): Promise<LiveProfileRow |
   if (!isSupabaseConfigured) return null;
   const { data, error } = await db
     .from('profiles')
-    .select('id, full_name, avatar_url, role, organization_id, is_active')
+    .select('id, full_name, avatar_url, role, job_title, phone, organization_id, is_active')
     .eq('id', userId)
     .maybeSingle();
   if (error) return null;
@@ -82,7 +84,7 @@ export async function fetchLiveStaff(): Promise<Employee[] | null> {
   if (!isSupabaseConfigured) return null;
   const { data, error } = await db
     .from('profiles')
-    .select('id, full_name, role, avatar_url, is_active, created_at')
+    .select('id, full_name, role, job_title, phone, avatar_url, is_active, created_at')
     .order('full_name', { ascending: true })
     .limit(50);
   if (error || !Array.isArray(data) || data.length === 0) return null;
@@ -102,10 +104,10 @@ export async function fetchLiveStaff(): Promise<Employee[] | null> {
       id: row.id || `live-emp-${idx}`,
       initials,
       name,
-      position: roleStr.replace(/_/g, ' '),
+      position: row.job_title || roleStr.replace(/_/g, ' '),
       department: isAdmin ? 'Operations' : 'General',
       email: `${name.toLowerCase().replace(/\s+/g, '.')}@enovatelab.org`,
-      phone: '+234 800 000 0000',
+      phone: row.phone || '+234 800 000 0000',
       location: 'Enovate Lab HQ · Kano',
       joinDate: row.created_at ? new Date(row.created_at).toLocaleDateString('en-GB') : '2026',
       monthlySalary: 320000,
@@ -122,7 +124,8 @@ export async function fetchLiveOKRs(): Promise<OKRItem[] | null> {
   if (!isSupabaseConfigured) return null;
   const { data: objs, error } = await db
     .from('objectives')
-    .select('id, title, status, progress, quarter, key_results(title, progress)')
+    .select('id, title, status, overall_progress, key_results(title, progress_pct)')
+    .eq('is_deleted', false)
     .limit(20);
   if (error || !Array.isArray(objs) || objs.length === 0) return null;
 
@@ -130,18 +133,18 @@ export async function fetchLiveOKRs(): Promise<OKRItem[] | null> {
     id: o.id,
     objective: o.title || 'Untitled Objective',
     owner: 'Enovate Lab',
-    quarter: o.quarter || 'Q3 2026',
+    quarter: '2026',
     status:
       o.status === 'overdue' || o.status === 'behind'
         ? 'Overdue'
         : o.status === 'at_risk'
         ? 'At Risk'
         : 'On Track',
-    progress: typeof o.progress === 'number' ? Math.round(o.progress) : 0,
+    progress: typeof o.overall_progress === 'number' ? Math.round(o.overall_progress) : 0,
     keyResults: Array.isArray(o.key_results)
       ? o.key_results.map((kr: any) => ({
           title: kr.title || 'Key Result',
-          progress: typeof kr.progress === 'number' ? Math.round(kr.progress) : 0,
+          progress: typeof kr.progress_pct === 'number' ? Math.round(kr.progress_pct) : 0,
         }))
       : [],
   }));
@@ -151,19 +154,20 @@ export async function fetchLiveBoards(): Promise<BoardSummary[] | null> {
   if (!isSupabaseConfigured) return null;
   const { data: boards, error } = await db
     .from('boards')
-    .select('id, title, description, board_columns(id, title, cards(id, title))')
+    .select('id, name, color, description, board_columns(id, name, cards(id, title))')
+    .eq('is_deleted', false)
     .limit(10);
   if (error || !Array.isArray(boards) || boards.length === 0) return null;
 
   const accents = ['#072247', '#10b981', '#f59e0b', '#6366f1'];
   return boards.map((b: any, i: number) => ({
     id: b.id,
-    title: b.title || 'Board',
-    accentColor: accents[i % accents.length],
+    title: b.name || 'Board',
+    accentColor: b.color || accents[i % accents.length],
     description: b.description || 'Operations workspace board',
     columns: Array.isArray(b.board_columns)
       ? b.board_columns.map((col: any) => ({
-          title: col.title || 'Column',
+          title: col.name || 'Column',
           items: Array.isArray(col.cards)
             ? col.cards.slice(0, 10).map((c: any) => ({
                 id: c.id,
@@ -181,14 +185,15 @@ export async function fetchLiveCRM(): Promise<CRMContact[] | null> {
   if (!isSupabaseConfigured) return null;
   const { data, error } = await db
     .from('contacts')
-    .select('id, full_name, company, job_title, email, phone')
+    .select('id, full_name, job_title, email, phone, lead_status')
+    .eq('is_deleted', false)
     .limit(20);
   if (error || !Array.isArray(data) || data.length === 0) return null;
 
   return data.map((c: any) => ({
     id: c.id,
     name: c.full_name || 'Contact',
-    organization: c.company || 'Partner',
+    organization: c.lead_status ? String(c.lead_status).toUpperCase() : 'Enovate Partner',
     role: c.job_title || 'Lead',
     email: c.email || '—',
     phone: c.phone || '—',
@@ -204,9 +209,8 @@ export async function fetchLiveParticipants(): Promise<{
   if (!isSupabaseConfigured) return null;
   const { data, count, error } = await db
     .from('participants')
-    .select('id, participant_code, full_name, email, status, participant_type, experience_level', {
-      count: 'exact',
-    })
+    .select('*', { count: 'exact' })
+    .is('deleted_at', null)
     .limit(30);
   if (error || !Array.isArray(data) || data.length === 0) return null;
 
@@ -244,18 +248,19 @@ export async function fetchLiveWorkplan(): Promise<WorkplanItem[] | null> {
   if (!isSupabaseConfigured) return null;
   const { data, error } = await db
     .from('workplan_items')
-    .select('id, title, status, start_month, end_month')
+    .select('id, name, status, item_type')
+    .eq('is_deleted', false)
     .limit(20);
   if (error || !Array.isArray(data) || data.length === 0) return null;
 
   const colors = ['#072247', '#10b981', '#4f46e5', '#f59e0b', '#ef4444'];
   return data.map((w: any, i: number) => ({
     id: w.id,
-    program: w.title || 'Workplan Item',
-    owner: 'Enovate Team',
+    program: w.name || 'Workplan Item',
+    owner: w.item_type || 'Enovate Team',
     color: colors[i % colors.length],
-    startMonth: typeof w.start_month === 'number' ? Math.max(0, w.start_month - 1) : 0,
-    endMonth: typeof w.end_month === 'number' ? Math.min(11, w.end_month - 1) : 5,
+    startMonth: 0,
+    endMonth: 5,
     status:
       w.status === 'completed'
         ? 'Completed'

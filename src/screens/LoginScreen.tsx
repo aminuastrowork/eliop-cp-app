@@ -16,7 +16,7 @@ import { COLORS, FONTS, RADII, SHADOWS } from '../theme/tokens';
 import { EliopLogo } from '../components/common/EliopLogo';
 
 export function LoginScreen() {
-  const { signIn, signUp, signInDemo } = useEliop();
+  const { signIn, signUp } = useEliop();
   const [isSignUp, setIsSignUp] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('aminu@enovatelab.org');
@@ -137,10 +137,6 @@ export function LoginScreen() {
                   ? 'Already have an account? Sign in'
                   : "Don't have an account? Sign up"}
               </Text>
-            </Pressable>
-
-            <Pressable onPress={signInDemo} style={styles.demoBtn}>
-              <Text style={styles.demoText}>Preview in Offline Demo Mode</Text>
             </Pressable>
           </View>
         </ScrollView>
