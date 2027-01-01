@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Bell, Camera, KeyRound, Trash2 } from 'lucide-react-native';
+import { Bell, Camera, Fingerprint, KeyRound, Trash2 } from 'lucide-react-native';
 import { useEliop } from '../../context/EliopContext';
 import { COLORS, FONTS, RADII } from '../../theme/tokens';
 import { StatusPill } from '../common/StatusPill';
@@ -16,9 +16,13 @@ export function ProfileModal() {
     changePassword,
     reminderEnabled,
     reminderStatus,
+    biometricStatus,
     toggleWorkdayReminders,
     triggerTestReminder,
+    testBiometricVerify,
   } = useEliop();
+
+  const [bioTestMsg, setBioTestMsg] = useState('');
 
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
@@ -149,6 +153,24 @@ export function ProfileModal() {
             <Text style={styles.photoBtnText}>Test Ring</Text>
           </Pressable>
         </View>
+      </View>
+
+      {/* Biometric / Fingerprint */}
+      <View style={styles.sectionBox}>
+        <View style={styles.sectionTitleRow}>
+          <Fingerprint size={15} color={COLORS.navy} />
+          <Text style={styles.sectionTitle}>Fingerprint Verification</Text>
+        </View>
+        <Text style={styles.reminderMeta}>{bioTestMsg || biometricStatus}</Text>
+        <Pressable
+          onPress={async () => {
+            const msg = await testBiometricVerify();
+            setBioTestMsg(msg);
+          }}
+          style={styles.photoBtn}
+        >
+          <Text style={styles.photoBtnText}>Test Fingerprint</Text>
+        </Pressable>
       </View>
 
       {/* Change Password */}

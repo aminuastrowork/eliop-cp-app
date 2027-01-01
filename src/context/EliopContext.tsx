@@ -65,6 +65,7 @@ import {
   scheduleWorkdayReminders,
   sendTestReminderNow,
 } from '../lib/notifications';
+import { getBiometricStatus, promptBiometricVerify } from '../lib/biometrics';
 
 const STORAGE_KEYS = {
   AUTH: '@eliop/auth',
@@ -165,11 +166,13 @@ interface EliopContextValue {
   reviewLeave: (id: string, action: 'approve' | 'reject', reason?: string) => Promise<void>;
   reviewException: (id: string, action: 'approve' | 'reject', reason?: string) => Promise<void>;
 
-  // Workday Reminders
+  // Workday Reminders & Biometrics
   reminderEnabled: boolean;
   reminderStatus: string;
+  biometricStatus: string;
   toggleWorkdayReminders: (enabled: boolean) => Promise<void>;
   triggerTestReminder: () => Promise<string>;
+  testBiometricVerify: () => Promise<string>;
 
   shifts: ShiftRecord[];
   tasks: TaskItem[];
@@ -234,6 +237,7 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [hrAnnouncements, setHrAnnouncements] = useState<HRAnnouncementItem[]>([]);
   const [reminderEnabled, setReminderEnabled] = useState<boolean>(true);
   const [reminderStatus, setReminderStatus] = useState<string>('Mon–Fri · 08:45 AM');
+  const [biometricStatus, setBiometricStatus] = useState<string>('Checking...');
 
   const [shifts, setShifts] = useState<ShiftRecord[]>(INITIAL_SHIFTS);
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
@@ -681,6 +685,19 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const confirmClockIn = useCallback(async () => {
     const timestamp = Date.now();
     const dist = geoResult?.distanceMeters ?? 47;
+
+    const bio = await promptBiometricVerify('Verify fingerprint to clock in');
+    if (!bio.ok) {
+      setGeoResult({
+        status: 'error',
+        distanceMeters: dist,
+        message: bio.error || 'Fingerprint verification required.',
+        estimatedLateDeduction: geoResult?.estimatedLateDeduction ?? 0,
+        isLate: Boolean(geoResult?.isLate),
+      });
+      return;
+    }
+
     if (isLiveConnected) {
       try {
         await liveAttendancePunch({
@@ -851,6 +868,22 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     return res.message;
   }, []);
 
+  const testBiometricVerify = useCallback(async () => {
+    const status = await getBiometricStatus();
+    setBiometricStatus(status.label);
+    if (!status.supported || !status.enrolled) {
+      return status.label;
+    }
+    const res = await promptBiometricVerify('Verify ELIOP Fingerprint');
+    return res.ok ? 'Fingerprint verified successfully.' : (res.error || 'Failed');
+  }, []);
+
+  useEffect(() => {
+    getBiometricStatus()
+      .then((s) => setBiometricStatus(s.label))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (isReady && isAuthenticated && reminderEnabled) {
       scheduleWorkdayReminders(8, 45)
@@ -941,8 +974,10 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         reviewException,
         reminderEnabled,
         reminderStatus,
+        biometricStatus,
         toggleWorkdayReminders,
         triggerTestReminder,
+        testBiometricVerify,
         shifts,
         tasks,
         addTask,

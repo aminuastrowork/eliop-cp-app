@@ -19,6 +19,12 @@
         {
           "color": "#072247"
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "ELIOP uses biometrics to verify your identity when clocking in."
+        }
       ]
     ],
     "ios": {
@@ -31,7 +37,9 @@
         "ACCESS_FINE_LOCATION",
         "POST_NOTIFICATIONS",
         "VIBRATE",
-        "CAMERA"
+        "CAMERA",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
