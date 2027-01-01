@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, KeyRound, Trash2 } from 'lucide-react-native';
+import { Bell, Camera, KeyRound, Trash2 } from 'lucide-react-native';
 import { useEliop } from '../../context/EliopContext';
 import { COLORS, FONTS, RADII } from '../../theme/tokens';
 import { StatusPill } from '../common/StatusPill';
@@ -14,6 +14,10 @@ export function ProfileModal() {
     user,
     updateAvatarUri,
     changePassword,
+    reminderEnabled,
+    reminderStatus,
+    toggleWorkdayReminders,
+    triggerTestReminder,
   } = useEliop();
 
   const [currentPw, setCurrentPw] = useState('');
@@ -112,6 +116,39 @@ export function ProfileModal() {
             <Text style={styles.removeBtnText}>Remove</Text>
           </Pressable>
         )}
+      </View>
+
+      {/* Workday Check-In Reminders */}
+      <View style={styles.sectionBox}>
+        <View style={styles.sectionTitleRow}>
+          <Bell size={15} color={COLORS.navy} />
+          <Text style={styles.sectionTitle}>Workday Reminders (8:45 AM)</Text>
+        </View>
+        <Text style={styles.reminderMeta}>{reminderStatus}</Text>
+        <View style={styles.photoActions}>
+          <Pressable
+            onPress={() => toggleWorkdayReminders(!reminderEnabled)}
+            style={[
+              styles.photoBtn,
+              reminderEnabled && { backgroundColor: COLORS.emeraldSoft, borderColor: COLORS.emeraldBorder },
+            ]}
+          >
+            <Text
+              style={[
+                styles.photoBtnText,
+                reminderEnabled && { color: COLORS.emeraldDark },
+              ]}
+            >
+              {reminderEnabled ? 'Reminders On' : 'Turn Reminders On'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => triggerTestReminder()}
+            style={styles.photoBtn}
+          >
+            <Text style={styles.photoBtnText}>Test Ring</Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Change Password */}
@@ -281,6 +318,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
     color: COLORS.textPrimary,
+  },
+  reminderMeta: {
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    color: COLORS.textMuted,
   },
   roleSwitchRow: {
     flexDirection: 'row',

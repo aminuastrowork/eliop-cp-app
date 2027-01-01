@@ -13,13 +13,26 @@
           "locationWhenInUsePermission": "ELIOP uses your location to verify you are within 100 m of Enovate Lab HQ when clocking in."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#072247"
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "package": "com.enovatelab.eliop",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "CAMERA"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

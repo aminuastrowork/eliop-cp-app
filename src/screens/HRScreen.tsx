@@ -7,13 +7,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Award, Calendar, FileWarning, Users } from 'lucide-react-native';
+import { Award, Calendar, Check, FileText, FileWarning, Megaphone, Users, X } from 'lucide-react-native';
 import { useEliop } from '../context/EliopContext';
 import { KUDOS_FEED } from '../data/mockData';
 import { BREAKPOINTS, COLORS, FONTS, RADII, SHADOWS, TABULAR_NUMS } from '../theme/tokens';
 import { formatNaira } from '../utils/geo';
 import { StatusPill } from '../components/common/StatusPill';
 import { SubTabs } from '../components/common/SubTabs';
+import { DeclineReasonModal } from '../components/modals/DeclineReasonModal';
 
 const HR_TABS = [
   'Overview',
@@ -38,7 +39,16 @@ export function HRScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= BREAKPOINTS.tablet;
   const [activeTab, setActiveTab] = useState<HRTab>('Overview');
-  const { setSelectedEmployee, staffList } = useEliop();
+  const [declineLeaveId, setDeclineLeaveId] = useState<string | null>(null);
+  const {
+    user,
+    setSelectedEmployee,
+    staffList,
+    hrDocuments,
+    hrAnnouncements,
+    leaveRequests,
+    reviewLeave,
+  } = useEliop();
 
   const renderOverview = () => (
     <View style={styles.sectionGap}>
@@ -199,41 +209,183 @@ export function HRScreen() {
   const renderDocuments = () => {
     const withGaps = staffList.filter((e) => e.missingDocs.length > 0);
     return (
-      <View style={[styles.card, SHADOWS.card]}>
-        <View style={styles.cardHeaderRow}>
-          <View>
-            <Text style={styles.cardTitle}>Document Gaps</Text>
-            <Text style={styles.mutedText}>
-              Missing Contract, Offer Letter, NDA, or ID Copy records
-            </Text>
+      <View style={styles.sectionGap}>
+        <View style={[styles.card, SHADOWS.card]}>
+          <View style={styles.cardHeaderRow}>
+            <View>
+              <Text style={styles.cardTitle}>HR Documents</Text>
+              <Text style={styles.mutedText}>
+                Verified contracts, offer letters, NDAs, and ID copies
+              </Text>
+            </View>
+            <StatusPill label={`${hrDocuments.length} files`} tone="navy" tabular />
           </View>
-          <StatusPill label={`${withGaps.length} staff pending`} tone="amber" />
+
+          {hrDocuments.length === 0 ? (
+            <Text style={styles.mutedText}>No uploaded HR documents found for your account.</Text>
+          ) : (
+            hrDocuments.map((doc, idx) => (
+              <View
+                key={doc.id}
+                style={[styles.docRow, idx < hrDocuments.length - 1 && styles.rowBorder]}
+              >
+                <View style={styles.docLeft}>
+                  <FileText size={18} color={COLORS.navy} />
+                  <View>
+                    <Text style={styles.empLink}>{doc.title}</Text>
+                    <Text style={styles.empDept}>
+                      {doc.employeeName} · {doc.documentType}
+                      {doc.uploadedAt ? ` · ${doc.uploadedAt}` : ''}
+                    </Text>
+                  </View>
+                </View>
+                <StatusPill label="Active" tone="emerald" />
+              </View>
+            ))
+          )}
         </View>
 
-        {withGaps.map((emp, idx) => (
-          <Pressable
-            key={emp.id}
-            onPress={() => setSelectedEmployee(emp)}
-            style={({ pressed }) => [
-              styles.docRow,
-              idx < withGaps.length - 1 && styles.rowBorder,
-              pressed && { backgroundColor: COLORS.background },
-            ]}
-          >
-            <View style={styles.docLeft}>
-              <FileWarning size={18} color={COLORS.amberDark} />
+        {withGaps.length > 0 && (
+          <View style={[styles.card, SHADOWS.card]}>
+            <View style={styles.cardHeaderRow}>
               <View>
-                <Text style={styles.empLink}>{emp.name}</Text>
-                <Text style={styles.empDept}>{emp.position}</Text>
+                <Text style={styles.cardTitle}>Document Gaps</Text>
+                <Text style={styles.mutedText}>
+                  Missing Contract, Offer Letter, NDA, or ID Copy records
+                </Text>
               </View>
+              <StatusPill label={`${withGaps.length} staff pending`} tone="amber" />
             </View>
-            <View style={styles.docPills}>
-              {emp.missingDocs.map((doc) => (
-                <StatusPill key={doc} label={`Missing: ${doc}`} tone="rose" />
-              ))}
+
+            {withGaps.map((emp, idx) => (
+              <Pressable
+                key={emp.id}
+                onPress={() => setSelectedEmployee(emp)}
+                style={({ pressed }) => [
+                  styles.docRow,
+                  idx < withGaps.length - 1 && styles.rowBorder,
+                  pressed && { backgroundColor: COLORS.background },
+                ]}
+              >
+                <View style={styles.docLeft}>
+                  <FileWarning size={18} color={COLORS.amberDark} />
+                  <View>
+                    <Text style={styles.empLink}>{emp.name}</Text>
+                    <Text style={styles.empDept}>{emp.position}</Text>
+                  </View>
+                </View>
+                <View style={styles.docPills}>
+                  {emp.missingDocs.map((doc) => (
+                    <StatusPill key={doc} label={`Missing: ${doc}`} tone="rose" />
+                  ))}
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderLeave = () => (
+    <View style={[styles.card, SHADOWS.card]}>
+      <View style={styles.cardHeaderRow}>
+        <View>
+          <Text style={styles.cardTitle}>Leave Requests</Text>
+          <Text style={styles.mutedText}>
+            Approve or decline with a required reason
+          </Text>
+        </View>
+        <StatusPill label={`${leaveRequests.length} requests`} tone="navy" tabular />
+      </View>
+
+      {leaveRequests.length === 0 ? (
+        <Text style={styles.mutedText}>No leave requests found.</Text>
+      ) : (
+        leaveRequests.map((req, idx) => (
+          <View
+            key={req.id}
+            style={[styles.docRow, idx < leaveRequests.length - 1 && styles.rowBorder]}
+          >
+            <View style={{ flex: 1, minWidth: 180, gap: 3 }}>
+              <Text style={styles.empLink}>
+                {req.employeeName} · {req.kind}
+              </Text>
+              <Text style={[styles.empDept, TABULAR_NUMS]}>
+                {req.startDate} → {req.endDate}
+              </Text>
+              <Text style={styles.mutedText}>{req.reason}</Text>
+              {!!req.reviewNotes && (
+                <Text style={[styles.mutedText, { color: COLORS.rose }]}>
+                  Note: {req.reviewNotes}
+                </Text>
+              )}
             </View>
-          </Pressable>
-        ))}
+
+            {req.status === 'pending' && user.isAdmin ? (
+              <View style={styles.docPills}>
+                <Pressable
+                  onPress={() => reviewLeave(req.id, 'approve')}
+                  style={styles.approveMiniBtn}
+                >
+                  <Check size={14} color={COLORS.textInverse} />
+                  <Text style={styles.approveMiniText}>Approve</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setDeclineLeaveId(req.id)}
+                  style={styles.declineMiniBtn}
+                >
+                  <X size={14} color={COLORS.rose} />
+                  <Text style={styles.declineMiniText}>Decline</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <StatusPill
+                label={req.status}
+                tone={
+                  req.status === 'approved'
+                    ? 'emerald'
+                    : req.status === 'rejected'
+                    ? 'rose'
+                    : 'amber'
+                }
+              />
+            )}
+          </View>
+        ))
+      )}
+    </View>
+  );
+
+  const renderNotices = () => {
+    const publishedOnly = hrAnnouncements.filter((a) => a.isPublished);
+    return (
+      <View style={styles.sectionGap}>
+        {publishedOnly.length === 0 ? (
+          <View style={[styles.card, SHADOWS.card, styles.emptySubCard]}>
+            <Text style={styles.cardTitle}>News & Notices</Text>
+            <Text style={styles.mutedText}>
+              No published HR announcements yet. Unpublished drafts are hidden.
+            </Text>
+          </View>
+        ) : (
+          publishedOnly.map((item) => (
+            <View key={item.id} style={[styles.card, SHADOWS.card]}>
+              <View style={styles.kudosTop}>
+                <View style={styles.kudosBadge}>
+                  <Megaphone size={14} color={COLORS.navy} />
+                  <Text style={[styles.kudosBadgeText, { color: COLORS.navy }]}>
+                    {item.pinned ? 'Pinned · ' : ''}
+                    {item.priority}
+                  </Text>
+                </View>
+                <Text style={styles.mutedText}>{item.createdAt}</Text>
+              </View>
+              <Text style={styles.kudosTitle}>{item.title}</Text>
+              <Text style={styles.kudosBody}>{item.body}</Text>
+            </View>
+          ))
+        )}
       </View>
     );
   };
@@ -285,10 +437,24 @@ export function HRScreen() {
       {activeTab === 'Overview' && renderOverview()}
       {activeTab === 'Team Calendar' && renderTeamCalendar()}
       {activeTab === 'Employees' && renderEmployees()}
+      {activeTab === 'Leave' && renderLeave()}
       {activeTab === 'Documents' && renderDocuments()}
       {activeTab === 'Kudos' && renderKudos()}
-      {!['Overview', 'Team Calendar', 'Employees', 'Documents', 'Kudos'].includes(activeTab) &&
+      {activeTab === 'Notices' && renderNotices()}
+      {!['Overview', 'Team Calendar', 'Employees', 'Leave', 'Documents', 'Kudos', 'Notices'].includes(activeTab) &&
         renderGenericSubTab(activeTab)}
+
+      <DeclineReasonModal
+        visible={!!declineLeaveId}
+        title="Decline Leave Request"
+        subtitle="A reason is required and will be saved to Operations Hub."
+        onClose={() => setDeclineLeaveId(null)}
+        onConfirmDecline={async (reason) => {
+          if (declineLeaveId) {
+            await reviewLeave(declineLeaveId, 'reject', reason);
+          }
+        }}
+      />
     </ScrollView>
   );
 }
@@ -536,5 +702,37 @@ const styles = StyleSheet.create({
   emptySubCard: {
     gap: 6,
     paddingVertical: 28,
+  },
+  approveMiniBtn: {
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.emerald,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  approveMiniText: {
+    fontFamily: FONTS.semibold,
+    fontWeight: '600',
+    fontSize: 12.5,
+    color: COLORS.textInverse,
+  },
+  declineMiniBtn: {
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.roseBorder,
+    backgroundColor: COLORS.roseSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  declineMiniText: {
+    fontFamily: FONTS.semibold,
+    fontWeight: '600',
+    fontSize: 12.5,
+    color: COLORS.rose,
   },
 });

@@ -3,12 +3,16 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import {
+  AttendanceExceptionItem,
   BoardSummary,
   CRMContact,
   DeviceResetRequest,
   Employee,
   GeoCheckResult,
+  HRAnnouncementItem,
+  HRDocumentItem,
   HQSettings,
+  LeaveRequestItem,
   ModuleId,
   OKRItem,
   Participant,
@@ -39,8 +43,12 @@ import {
 import { resolveAdminAccess } from '../utils/auth';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
+  fetchLiveAttendanceExceptions,
   fetchLiveBoards,
   fetchLiveCRM,
+  fetchLiveHRAnnouncements,
+  fetchLiveHRDocuments,
+  fetchLiveLeaveRequests,
   fetchLiveOfficeLocation,
   fetchLiveOKRs,
   fetchLiveParticipants,
@@ -48,8 +56,15 @@ import {
   fetchLiveStaff,
   fetchLiveWorkplan,
   liveAttendancePunch,
+  reviewLiveAttendanceException,
+  reviewLiveLeaveRequest,
   setLiveOfficeLocation,
 } from '../lib/eliop-api';
+import {
+  cancelWorkdayReminders,
+  scheduleWorkdayReminders,
+  sendTestReminderNow,
+} from '../lib/notifications';
 
 const STORAGE_KEYS = {
   AUTH: '@eliop/auth',
@@ -63,6 +78,7 @@ const STORAGE_KEYS = {
   SHIFTS: '@eliop/shifts',
   TASKS: '@eliop/tasks',
   SOCIAL: '@eliop/social_posts',
+  REMINDER_ON: '@eliop/reminder_on',
 } as const;
 
 const DEFAULT_HQ_SETTINGS: HQSettings = {
@@ -142,6 +158,18 @@ interface EliopContextValue {
   participants: Participant[];
   participantsTotal: number;
   workplanItems: WorkplanItem[];
+  leaveRequests: LeaveRequestItem[];
+  attendanceExceptions: AttendanceExceptionItem[];
+  hrDocuments: HRDocumentItem[];
+  hrAnnouncements: HRAnnouncementItem[];
+  reviewLeave: (id: string, action: 'approve' | 'reject', reason?: string) => Promise<void>;
+  reviewException: (id: string, action: 'approve' | 'reject', reason?: string) => Promise<void>;
+
+  // Workday Reminders
+  reminderEnabled: boolean;
+  reminderStatus: string;
+  toggleWorkdayReminders: (enabled: boolean) => Promise<void>;
+  triggerTestReminder: () => Promise<string>;
 
   shifts: ShiftRecord[];
   tasks: TaskItem[];
@@ -200,6 +228,12 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
   const [participants, setParticipants] = useState<Participant[]>(PARTICIPANTS);
   const [participantsTotal, setParticipantsTotal] = useState<number>(809);
   const [workplanItems, setWorkplanItems] = useState<WorkplanItem[]>(WORKPLAN_ITEMS);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestItem[]>([]);
+  const [attendanceExceptions, setAttendanceExceptions] = useState<AttendanceExceptionItem[]>([]);
+  const [hrDocuments, setHrDocuments] = useState<HRDocumentItem[]>([]);
+  const [hrAnnouncements, setHrAnnouncements] = useState<HRAnnouncementItem[]>([]);
+  const [reminderEnabled, setReminderEnabled] = useState<boolean>(true);
+  const [reminderStatus, setReminderStatus] = useState<string>('Mon–Fri · 08:45 AM');
 
   const [shifts, setShifts] = useState<ShiftRecord[]>(INITIAL_SHIFTS);
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
@@ -237,16 +271,31 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     setIsLiveConnected(true);
 
     // Sync live HQ coordinates & workspace modules in parallel
-    const [hqLoc, liveStaff, liveOkrs, liveBoards, liveCrm, liveParts, liveWorkplan] =
-      await Promise.all([
-        profile?.organization_id ? fetchLiveOfficeLocation(profile.organization_id) : Promise.resolve(null),
-        fetchLiveStaff(),
-        fetchLiveOKRs(),
-        fetchLiveBoards(),
-        fetchLiveCRM(),
-        fetchLiveParticipants(),
-        fetchLiveWorkplan(),
-      ]);
+    const [
+      hqLoc,
+      liveStaff,
+      liveOkrs,
+      liveBoards,
+      liveCrm,
+      liveParts,
+      liveWorkplan,
+      liveLeaves,
+      liveExceptions,
+      liveDocs,
+      liveNews,
+    ] = await Promise.all([
+      profile?.organization_id ? fetchLiveOfficeLocation(profile.organization_id) : Promise.resolve(null),
+      fetchLiveStaff(),
+      fetchLiveOKRs(),
+      fetchLiveBoards(),
+      fetchLiveCRM(),
+      fetchLiveParticipants(),
+      fetchLiveWorkplan(),
+      fetchLiveLeaveRequests(profile?.organization_id),
+      fetchLiveAttendanceExceptions(profile?.organization_id),
+      fetchLiveHRDocuments(profile?.organization_id),
+      fetchLiveHRAnnouncements(profile?.organization_id),
+    ]);
 
     if (hqLoc) {
       setHqSettings((prev) => ({
@@ -265,6 +314,10 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
       setParticipantsTotal(liveParts.totalCount);
     }
     if (liveWorkplan) setWorkplanItems(liveWorkplan);
+    if (liveLeaves) setLeaveRequests(liveLeaves);
+    if (liveExceptions) setAttendanceExceptions(liveExceptions);
+    if (liveDocs) setHrDocuments(liveDocs);
+    if (liveNews) setHrAnnouncements(liveNews.filter((n) => n.isPublished));
   }, []);
 
   useEffect(() => {
@@ -742,6 +795,70 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
     [user.isAdmin]
   );
 
+  const reviewLeave = useCallback(
+    async (id: string, action: 'approve' | 'reject', reason?: string) => {
+      if (!user.isAdmin) return;
+      await reviewLiveLeaveRequest(id, action, reason);
+      setLeaveRequests((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                status: action === 'approve' ? 'approved' : 'rejected',
+                reviewNotes: reason?.trim() || r.reviewNotes,
+              }
+            : r
+        )
+      );
+    },
+    [user.isAdmin]
+  );
+
+  const reviewException = useCallback(
+    async (id: string, action: 'approve' | 'reject', reason?: string) => {
+      if (!user.isAdmin) return;
+      await reviewLiveAttendanceException(id, action, reason);
+      setAttendanceExceptions((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                status: action === 'approve' ? 'approved' : 'rejected',
+                reviewNotes: reason?.trim() || r.reviewNotes,
+              }
+            : r
+        )
+      );
+    },
+    [user.isAdmin]
+  );
+
+  const toggleWorkdayReminders = useCallback(async (enabled: boolean) => {
+    setReminderEnabled(enabled);
+    await AsyncStorage.setItem(STORAGE_KEYS.REMINDER_ON, String(enabled));
+    if (enabled) {
+      const res = await scheduleWorkdayReminders(8, 45);
+      setReminderStatus(res.message);
+    } else {
+      await cancelWorkdayReminders();
+      setReminderStatus('Reminders paused');
+    }
+  }, []);
+
+  const triggerTestReminder = useCallback(async () => {
+    const res = await sendTestReminderNow();
+    setReminderStatus(res.message);
+    return res.message;
+  }, []);
+
+  useEffect(() => {
+    if (isReady && isAuthenticated && reminderEnabled) {
+      scheduleWorkdayReminders(8, 45)
+        .then((res) => setReminderStatus(res.message))
+        .catch(() => {});
+    }
+  }, [isReady, isAuthenticated, reminderEnabled]);
+
   const addTask = useCallback(
     (task: Omit<TaskItem, 'id' | 'completed'>) => {
       const created: TaskItem = { ...task, id: `t-${Date.now()}`, completed: false };
@@ -816,6 +933,16 @@ export function EliopProvider({ children }: { children: React.ReactNode }) {
         participants,
         participantsTotal,
         workplanItems,
+        leaveRequests,
+        attendanceExceptions,
+        hrDocuments,
+        hrAnnouncements,
+        reviewLeave,
+        reviewException,
+        reminderEnabled,
+        reminderStatus,
+        toggleWorkdayReminders,
+        triggerTestReminder,
         shifts,
         tasks,
         addTask,

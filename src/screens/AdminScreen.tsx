@@ -5,8 +5,9 @@ import { useEliop } from '../context/EliopContext';
 import { COLORS, FONTS, RADII, SHADOWS, TABULAR_NUMS } from '../theme/tokens';
 import { SubTabs } from '../components/common/SubTabs';
 import { StatusPill } from '../components/common/StatusPill';
+import { DeclineReasonModal } from '../components/modals/DeclineReasonModal';
 
-const ADMIN_TABS = ['HQ Geo-Fence', 'Device Approvals', 'Staff & Roles'] as const;
+const ADMIN_TABS = ['HQ Geo-Fence', 'Away Clock-Ins', 'Device Approvals', 'Staff & Roles'] as const;
 type AdminTab = (typeof ADMIN_TABS)[number];
 
 export function AdminScreen() {
@@ -18,11 +19,14 @@ export function AdminScreen() {
     isCheckingGeo,
     deviceRequests,
     reviewDeviceRequest,
+    attendanceExceptions,
+    reviewException,
     staffList,
     toggleEmployeeAdmin,
   } = useEliop();
 
   const [tab, setTab] = useState<AdminTab>('HQ Geo-Fence');
+  const [declineExceptionId, setDeclineExceptionId] = useState<string | null>(null);
   const [hqName, setHqName] = useState(hqSettings.name);
   const [latText, setLatText] = useState(String(hqSettings.latitude));
   const [lonText, setLonText] = useState(String(hqSettings.longitude));
@@ -154,6 +158,63 @@ export function AdminScreen() {
         </View>
       )}
 
+      {tab === 'Away Clock-Ins' && (
+        <View style={[styles.card, SHADOWS.card]}>
+          <Text style={[styles.cardTitle, { marginBottom: 12 }]}>
+            Away Clock-In Exceptions
+          </Text>
+          {attendanceExceptions.length === 0 ? (
+            <Text style={styles.reqReason}>No away clock-in requests pending.</Text>
+          ) : (
+            attendanceExceptions.map((exc, idx) => (
+              <View
+                key={exc.id}
+                style={[
+                  styles.reqRow,
+                  idx < attendanceExceptions.length - 1 && styles.rowBorder,
+                ]}
+              >
+                <View style={styles.reqInfo}>
+                  <Text style={styles.reqName}>
+                    {exc.employeeName} · {exc.kind}
+                  </Text>
+                  <Text style={styles.reqMeta}>{exc.attendanceDate}</Text>
+                  <Text style={styles.reqReason}>{exc.reason}</Text>
+                  {!!exc.reviewNotes && (
+                    <Text style={[styles.reqReason, { color: COLORS.rose }]}>
+                      Note: {exc.reviewNotes}
+                    </Text>
+                  )}
+                </View>
+
+                {exc.status === 'pending' ? (
+                  <View style={styles.reqActions}>
+                    <Pressable
+                      onPress={() => reviewException(exc.id, 'approve')}
+                      style={styles.approveBtn}
+                    >
+                      <Check size={16} color={COLORS.textInverse} />
+                      <Text style={styles.approveText}>Approve</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setDeclineExceptionId(exc.id)}
+                      style={styles.rejectBtn}
+                    >
+                      <X size={16} color={COLORS.rose} />
+                    </Pressable>
+                  </View>
+                ) : (
+                  <StatusPill
+                    label={exc.status}
+                    tone={exc.status === 'approved' ? 'emerald' : 'rose'}
+                  />
+                )}
+              </View>
+            ))
+          )}
+        </View>
+      )}
+
       {tab === 'Device Approvals' && (
         <View style={[styles.card, SHADOWS.card]}>
           <Text style={[styles.cardTitle, { marginBottom: 12 }]}>
@@ -236,6 +297,17 @@ export function AdminScreen() {
           ))}
         </View>
       )}
+      <DeclineReasonModal
+        visible={!!declineExceptionId}
+        title="Decline Away Clock-In"
+        subtitle="Enter a reason to record on this attendance exception."
+        onClose={() => setDeclineExceptionId(null)}
+        onConfirmDecline={async (reason) => {
+          if (declineExceptionId) {
+            await reviewException(declineExceptionId, 'reject', reason);
+          }
+        }}
+      />
     </ScrollView>
   );
 }

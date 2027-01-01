@@ -1,8 +1,12 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import {
+  AttendanceExceptionItem,
   BoardSummary,
   CRMContact,
   Employee,
+  HRAnnouncementItem,
+  HRDocumentItem,
+  LeaveRequestItem,
   OKRItem,
   Participant,
   WorkplanItem,
@@ -267,5 +271,139 @@ export async function fetchLiveWorkplan(): Promise<WorkplanItem[] | null> {
         : w.status === 'planned'
         ? 'Planned'
         : 'In Progress',
+  }));
+}
+
+export async function fetchLiveLeaveRequests(orgId?: string | null): Promise<LeaveRequestItem[] | null> {
+  if (!isSupabaseConfigured) return null;
+  let q = db
+    .from('hr_leave_requests')
+    .select('id, kind, start_date, end_date, reason, status, review_notes, profiles!hr_leave_requests_user_id_fkey(full_name)')
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (orgId) q = q.eq('organization_id', orgId);
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return null;
+
+  return data.map((r: any) => ({
+    id: r.id,
+    employeeName: r.profiles?.full_name || 'Staff Member',
+    kind: r.kind || 'Leave',
+    startDate: r.start_date || '',
+    endDate: r.end_date || '',
+    reason: r.reason || 'No reason provided',
+    status: r.status || 'pending',
+    reviewNotes: r.review_notes ?? null,
+  }));
+}
+
+export async function reviewLiveLeaveRequest(
+  requestId: string,
+  action: 'approve' | 'reject',
+  reason?: string
+) {
+  if (!isSupabaseConfigured) return null;
+  const trimmed = (reason ?? '').trim();
+  if (action === 'reject' && !trimmed) {
+    throw new Error('A decline reason is required.');
+  }
+  const { data, error } = await db.rpc('review_leave_request', {
+    p_request_id: requestId,
+    p_action: action,
+    p_notes: trimmed || null,
+    p_emergency: false,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchLiveAttendanceExceptions(
+  orgId?: string | null
+): Promise<AttendanceExceptionItem[] | null> {
+  if (!isSupabaseConfigured) return null;
+  let q = db
+    .from('hr_attendance_exceptions')
+    .select('id, attendance_date, kind, reason, status, review_notes, profiles!hr_attendance_exceptions_user_id_fkey(full_name)')
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (orgId) q = q.eq('organization_id', orgId);
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return null;
+
+  return data.map((r: any) => ({
+    id: r.id,
+    employeeName: r.profiles?.full_name || 'Staff Member',
+    attendanceDate: r.attendance_date || '',
+    kind: r.kind || 'errand',
+    reason: r.reason || 'Away clock-in',
+    status: r.status || 'pending',
+    reviewNotes: r.review_notes ?? null,
+  }));
+}
+
+export async function reviewLiveAttendanceException(
+  exceptionId: string,
+  action: 'approve' | 'reject',
+  reason?: string
+) {
+  if (!isSupabaseConfigured) return null;
+  const trimmed = (reason ?? '').trim();
+  if (action === 'reject' && !trimmed) {
+    throw new Error('A decline reason is required.');
+  }
+  const { data, error } = await db.rpc('review_attendance_exception', {
+    p_exception_id: exceptionId,
+    p_action: action,
+    p_notes: trimmed || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchLiveHRDocuments(orgId?: string | null): Promise<HRDocumentItem[] | null> {
+  if (!isSupabaseConfigured) return null;
+  let q = db
+    .from('hr_documents')
+    .select('id, title, document_type, file_name, uploaded_at, profiles!hr_documents_user_id_fkey(full_name)')
+    .eq('is_active', true)
+    .order('uploaded_at', { ascending: false })
+    .limit(40);
+  if (orgId) q = q.eq('organization_id', orgId);
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return null;
+
+  return data.map((d: any) => ({
+    id: d.id,
+    title: d.title || d.file_name || 'Document',
+    documentType: d.document_type || 'HR Document',
+    fileName: d.file_name || '',
+    employeeName: d.profiles?.full_name || 'Staff Member',
+    uploadedAt: d.uploaded_at ? new Date(d.uploaded_at).toLocaleDateString('en-GB') : '',
+  }));
+}
+
+export async function fetchLiveHRAnnouncements(
+  orgId?: string | null
+): Promise<HRAnnouncementItem[] | null> {
+  if (!isSupabaseConfigured) return null;
+  let q = db
+    .from('hr_announcements')
+    .select('id, title, body, priority, pinned, is_published, created_at')
+    .eq('is_published', true)
+    .order('pinned', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (orgId) q = q.eq('organization_id', orgId);
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return null;
+
+  return data.map((a: any) => ({
+    id: a.id,
+    title: a.title || 'Announcement',
+    body: a.body || '',
+    priority: a.priority || 'normal',
+    pinned: Boolean(a.pinned),
+    isPublished: Boolean(a.is_published),
+    createdAt: a.created_at ? new Date(a.created_at).toLocaleDateString('en-GB') : '',
   }));
 }

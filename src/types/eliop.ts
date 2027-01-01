@@ -168,3 +168,43 @@ export interface SocialPost {
   title: string;
   status: 'Scheduled' | 'Published' | 'Draft';
 }
+
+export interface LeaveRequestItem {
+  id: string;
+  employeeName: string;
+  kind: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  reviewNotes?: string | null;
+}
+
+export interface AttendanceExceptionItem {
+  id: string;
+  employeeName: string;
+  attendanceDate: string;
+  kind: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNotes?: string | null;
+}
+
+export interface HRDocumentItem {
+  id: string;
+  title: string;
+  documentType: string;
+  fileName: string;
+  employeeName: string;
+  uploadedAt: string;
+}
+
+export interface HRAnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  priority: string;
+  pinned: boolean;
+  isPublished: boolean;
+  createdAt: string;
+}
